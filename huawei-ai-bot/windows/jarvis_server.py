@@ -12,9 +12,20 @@
     GET  /api/screenshot  PNG
     POST /api/power       {"action": "lock|sleep|shutdown|restart", "confirm": true}  (ปิด/รีสตาร์ทต้องมี confirm)
     POST /api/command     {"text": "เปิด chrome"}  คำสั่งภาษาพูด (หน้า HUD)
+    GET  /api/screen      ขนาดจอ {"left","top","width","height"} (ใช้แปลงพิกัดภาพ → พิกัดจอ)
+    POST /api/mouse       {"action": "click|double|right|move|scroll", "x", "y", "img_w", "img_h", "amount"}
+    POST /api/keys        {"keys": "ctrl+c"}  ปุ่มลัด (enter/esc/tab/alt+tab/win+d …)
+    GET  /api/windows     รายการหน้าต่างที่เปิดอยู่
+    POST /api/windows     {"action": "focus|minimize|maximize|restore|close", "title": "chrome"}
+    GET/PUT /api/memory   ความจำร่วมระหว่างคอมกับแท็บเล็ต {"items": [{"text": …}]}
+    POST /api/relay       {"text": "ส่งไลน์หาแม่ว่า…", "for": "tablet"} ฝากงานข้ามเครื่อง → {"id"}
+    GET  /api/relay/next?for=tablet   รับงานที่ฝากไว้ (ทีละงาน)
+    POST /api/relay/done  {"id", "result"} ส่งผล · GET /api/relay/{id} ดูผล
+    GET  /api/relay/peers {"tablet": วินาทีที่แล้ว} เครื่องที่มารับงานล่าสุด
 
 ทุก /api/* ต้องส่ง header X-Jarvis-Token (หรือ ?token=) ให้ตรงกับรหัสในไฟล์ jarvis_token.txt / ตัวแปร JARVIS_TOKEN
-ไม่มีคำสั่ง shell อิสระ — ทำได้เฉพาะคำสั่งข้างบน
+ไม่มีคำสั่ง shell อิสระ — ทำได้เฉพาะคำสั่งข้างบน (คำสั่งเสี่ยงอย่างรัน PowerShell/ลบไฟล์ ทำได้เฉพาะ JARVIS Desktop
+ในเครื่องเอง และต้องถามเจ้าของก่อนทุกครั้ง)
 
 รันเอง:  python jarvis_server.py      (พอร์ต JARVIS_PORT ค่าเริ่มต้น 8766)
 """
@@ -83,6 +94,15 @@ DIRECT = {"notepad", "calc", "explorer", "taskmgr", "mspaint", "cmd", "winword",
           "chrome", "firefox", "code", "ms-settings:"}
 
 VK = {"play_pause": 0xB3, "next": 0xB0, "prev": 0xB1, "mute": 0xAD, "vol_up": 0xAF, "vol_down": 0xAE}
+KEYS = {"ctrl": 0x11, "control": 0x11, "alt": 0x12, "shift": 0x10, "win": 0x5B, "windows": 0x5B,
+        "enter": 0x0D, "return": 0x0D, "esc": 0x1B, "escape": 0x1B, "tab": 0x09, "backspace": 0x08,
+        "delete": 0x2E, "del": 0x2E, "space": 0x20, "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27,
+        "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "insert": 0x2D, "printscreen": 0x2C,
+        **{f"f{i}": 0x6F + i for i in range(1, 13)},
+        **{chr(c): c for c in range(ord("A"), ord("Z") + 1)},
+        **{chr(c).lower(): c for c in range(ord("A"), ord("Z") + 1)},
+        **{str(i): 0x30 + i for i in range(10)}}
+_EXTENDED = {0x2E, 0x26, 0x28, 0x25, 0x27, 0x24, 0x23, 0x21, 0x22, 0x2D}
 
 
 class WinOps:
@@ -158,6 +178,75 @@ class WinOps:
             subprocess.Popen(["shutdown", "/s", "/t", "5"])
         elif action == "restart":
             subprocess.Popen(["shutdown", "/r", "/t", "5"])
+
+    # ------- จอ/เมาส์/คีย์บอร์ด/หน้าต่าง (JARVIS มองจอแล้วช่วยกด)
+    def screen(self):
+        import ctypes
+        m = ctypes.windll.user32.GetSystemMetrics
+        return {"left": m(76), "top": m(77), "width": m(78), "height": m(79)}     # จอเสมือน (ทุกจอรวมกัน)
+
+    def mouse(self, action, x=None, y=None, amount=0):
+        import ctypes
+        u = ctypes.windll.user32
+        if x is not None and y is not None:
+            u.SetCursorPos(int(x), int(y))
+            time.sleep(0.05)
+        if action in ("click", "double"):
+            for _ in range(2 if action == "double" else 1):
+                u.mouse_event(0x0002, 0, 0, 0, 0)
+                u.mouse_event(0x0004, 0, 0, 0, 0)
+                time.sleep(0.06)
+        elif action == "right":
+            u.mouse_event(0x0008, 0, 0, 0, 0)
+            u.mouse_event(0x0010, 0, 0, 0, 0)
+        elif action == "scroll":
+            u.mouse_event(0x0800, 0, 0, ctypes.c_uint32(int(amount) * 120 & 0xFFFFFFFF).value, 0)
+
+    def hotkey(self, codes):
+        import ctypes
+        u = ctypes.windll.user32
+        for c in codes:
+            u.keybd_event(c, 0, 1 if c in _EXTENDED else 0, 0)
+            time.sleep(0.02)
+        for c in reversed(codes):
+            u.keybd_event(c, 0, (1 if c in _EXTENDED else 0) | 2, 0)
+            time.sleep(0.02)
+
+    def windows(self):
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        out = []
+        proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def each(h, _):
+            if u.IsWindowVisible(h):
+                n = u.GetWindowTextLengthW(h)
+                if n:
+                    b = ctypes.create_unicode_buffer(n + 1)
+                    u.GetWindowTextW(h, b, n + 1)
+                    if b.value not in ("Program Manager", "Settings", "Windows Input Experience"):
+                        out.append({"id": int(h), "title": b.value, "minimized": bool(u.IsIconic(h))})
+            return True
+        u.EnumWindows(proto(each), 0)
+        return out
+
+    def window(self, hwnd, action):
+        import ctypes
+        u = ctypes.windll.user32
+        if action == "focus":
+            u.ShowWindow(hwnd, 9 if u.IsIconic(hwnd) else 5)
+            u.keybd_event(0x12, 0, 0, 0)                # กด Alt สั้นๆ ให้ Windows ยอมสลับหน้าต่าง
+            u.SetForegroundWindow(hwnd)
+            u.keybd_event(0x12, 0, 2, 0)
+        elif action == "minimize":
+            u.ShowWindow(hwnd, 6)
+        elif action == "maximize":
+            u.ShowWindow(hwnd, 3)
+        elif action == "restore":
+            u.ShowWindow(hwnd, 9)
+        elif action == "close":
+            u.PostMessageW(hwnd, 0x0010, 0, 0)          # WM_CLOSE = เหมือนกดกากบาท (โปรแกรมถามบันทึกเองได้)
 
     def processes(self):
         import psutil
@@ -344,6 +433,187 @@ def power(action, confirm=False):
     ops.power(action)
     log("⏻", action)
     return POWER_TH[action]
+
+
+# ---------------------------------------------------------------- มองจอแล้วช่วยกด
+
+def to_screen(x, y, img_w=None, img_h=None):
+    """พิกัดบนภาพหน้าจอ (ที่ย่อแล้ว) → พิกัดจริงบนจอ"""
+    try:
+        x, y = float(x), float(y)
+    except (TypeError, ValueError):
+        raise Fail("ต้องมีพิกัด x, y เป็นตัวเลข") from None
+    sc = ops.screen()
+    if img_w and img_h:
+        x = sc["left"] + x * sc["width"] / float(img_w)
+        y = sc["top"] + y * sc["height"] / float(img_h)
+    if not (sc["left"] <= x < sc["left"] + sc["width"] and sc["top"] <= y < sc["top"] + sc["height"]):
+        raise Fail("พิกัดอยู่นอกจอ")
+    return int(round(x)), int(round(y))
+
+
+MOUSE_TH = {"click": "คลิก", "double": "ดับเบิลคลิก", "right": "คลิกขวา", "move": "เลื่อนเมาส์", "scroll": "เลื่อนหน้า"}
+
+
+def mouse(b):
+    act = (b.get("action") or "click").strip()
+    if act not in MOUSE_TH:
+        raise Fail(f"ไม่รู้จักคำสั่งเมาส์ {act}")
+    x = y = None
+    if b.get("x") is not None and b.get("y") is not None:
+        x, y = to_screen(b["x"], b["y"], b.get("img_w"), b.get("img_h"))
+    elif act != "scroll":
+        raise Fail("ต้องบอกตำแหน่ง x, y")
+    amt = int(b.get("amount") or (-5 if act == "scroll" else 0))
+    ops.mouse(act, x, y, amt)
+    log("🖱️", act, x, y, amt or "")
+    return f"{MOUSE_TH[act]}แล้ว" + (f" ที่ ({x}, {y})" if x is not None else "")
+
+
+def parse_keys(text):
+    parts = [p.strip().lower() for p in re.split(r"\s*\+\s*", (text or "").strip()) if p.strip()]
+    if not parts or len(parts) > 4:
+        raise Fail("ปุ่มลัดไม่ถูกต้อง เช่น ctrl+c, alt+tab, enter")
+    codes = []
+    for p in parts:
+        if p not in KEYS:
+            raise Fail(f"ไม่รู้จักปุ่ม {p}")
+        codes.append(KEYS[p])
+    return codes
+
+
+def hotkey(text):
+    codes = parse_keys(text)
+    ops.hotkey(codes)
+    log("⌨️", text)
+    return f"กด {text} แล้ว"
+
+
+def windows_list():
+    return ops.windows()
+
+
+def window_action(action, title):
+    if action not in ("focus", "minimize", "maximize", "restore", "close"):
+        raise Fail(f"ไม่รู้จักคำสั่งหน้าต่าง {action}")
+    ws = ops.windows()
+
+    def low(t):
+        return re.sub(r"\s+", " ", (t or "").strip().lower())
+    q = re.sub(r"^(หน้าต่าง|โปรแกรม|แอป|แอพ)\s*", "", low(title))
+    if not q:
+        raise Fail("ต้องบอกชื่อหน้าต่าง")
+    qs = [q] + ([ALIASES[q]] if q in ALIASES else []) + (["edge"] if ALIASES.get(q) == "msedge" else [])
+    hit = [w for w in ws if any(x in low(w["title"]) for x in qs)]
+    if not hit:
+        names = {low(w["title"]): w for w in ws}
+        best = difflib.get_close_matches(q, list(names), n=1, cutoff=0.5)
+        hit = [names[best[0]]] if best else []
+    if not hit:
+        raise Fail(f"ไม่เจอหน้าต่าง {title}", 404)
+    w = hit[0]
+    ops.window(w["id"], action)
+    th = {"focus": "สลับไปที่", "minimize": "ย่อ", "maximize": "ขยาย", "restore": "คืนขนาด", "close": "ปิด"}[action]
+    return f"{th}หน้าต่าง {w['title'][:60]} แล้ว"
+
+
+# ---------------------------------------------------------------- ใช้ร่วมกับแท็บเล็ต: ความจำร่วม + งานฝากข้ามเครื่อง
+
+MEMORY_FILE = os.environ.get("JARVIS_MEMORY") or os.path.join(HERE, "shared_memory.json")
+_mem_lock = threading.Lock()
+
+
+def memory_get():
+    with _mem_lock:
+        try:
+            with open(MEMORY_FILE, encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            d = {}
+    return {"items": d.get("items", []), "t": d.get("t", 0)}
+
+
+def memory_put(items):
+    if not isinstance(items, list):
+        raise Fail("items ต้องเป็นรายการ")
+    clean, seen = [], set()
+    for m in items[:500]:
+        text = (m.get("text") if isinstance(m, dict) else str(m) if m else "") or ""
+        text = text.strip()[:500]
+        if text and text not in seen:
+            seen.add(text)
+            clean.append({"id": str(m.get("id", ""))[:12] if isinstance(m, dict) else "",
+                          "text": text, "t": str(m.get("t", ""))[:20] if isinstance(m, dict) else ""})
+    d = {"items": clean, "t": time.time()}
+    with _mem_lock:
+        tmp = MEMORY_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+        os.replace(tmp, MEMORY_FILE)
+    return d
+
+
+RELAY_TTL = 600
+_relay = {}
+_relay_lock = threading.Lock()
+
+
+def _relay_gc():
+    now = time.time()
+    for k in [k for k, j in _relay.items() if now - j["t"] > RELAY_TTL]:
+        _relay.pop(k, None)
+
+
+def relay_add(text, target="tablet", source="pc"):
+    text = (text or "").strip()
+    if not text:
+        raise Fail("ไม่มีงาน")
+    j = {"id": secrets.token_hex(6), "text": text[:2000], "for": (target or "tablet")[:20],
+         "from": (source or "pc")[:20], "status": "waiting", "result": "", "t": time.time()}
+    with _relay_lock:
+        _relay_gc()
+        _relay[j["id"]] = j
+    log("📨 ฝากงานให้", j["for"], ":", j["text"][:60])
+    return dict(j)
+
+
+_seen = {}         # เครื่องที่มารับงานล่าสุดเมื่อไหร่ (บอกว่าแท็บเล็ตออนไลน์ไหม)
+
+
+def relay_peers():
+    now = time.time()
+    return {k: round(now - t, 1) for k, t in _seen.items()}
+
+
+def relay_next(target="tablet"):
+    _seen[(target or "tablet")[:20]] = time.time()
+    with _relay_lock:
+        _relay_gc()
+        for j in sorted(_relay.values(), key=lambda j: j["t"]):
+            if j["for"] == target and j["status"] == "waiting":
+                j["status"] = "working"
+                j["taken"] = time.time()
+                return dict(j)
+    return {}
+
+
+def relay_done(jid, result):
+    with _relay_lock:
+        j = _relay.get(jid or "")
+        if not j:
+            raise Fail("ไม่เจองานนี้ (หมดเวลาแล้ว?)", 404)
+        j["status"] = "done"
+        j["result"] = str(result or "")[:4000]
+        j["t"] = time.time()
+        return dict(j)
+
+
+def relay_get(jid):
+    with _relay_lock:
+        j = _relay.get(jid or "")
+        if not j:
+            raise Fail("ไม่เจองานนี้", 404)
+        return dict(j)
 
 
 # คำสั่งภาษาพูดจากหน้า HUD (ไม่ต้องใช้ AI)
@@ -533,6 +803,57 @@ def make_app(token=None):
     async def api_command(request: Request):
         return {"ok": True, "text": command((await body(request)).get("text", ""))}
 
+    @app.get("/api/screen")
+    def api_screen():
+        return ops.screen()
+
+    @app.post("/api/mouse")
+    async def api_mouse(request: Request):
+        return {"ok": True, "text": mouse(await body(request))}
+
+    @app.post("/api/keys")
+    async def api_keys(request: Request):
+        return {"ok": True, "text": hotkey((await body(request)).get("keys", ""))}
+
+    @app.get("/api/windows")
+    def api_windows():
+        return {"ok": True, "windows": windows_list()}
+
+    @app.post("/api/windows")
+    async def api_window(request: Request):
+        b = await body(request)
+        return {"ok": True, "text": window_action(b.get("action", "focus"), b.get("title", ""))}
+
+    @app.get("/api/memory")
+    def api_memory():
+        return memory_get()
+
+    @app.put("/api/memory")
+    async def api_memory_put(request: Request):
+        return memory_put((await body(request)).get("items"))
+
+    @app.post("/api/relay")
+    async def api_relay(request: Request):
+        b = await body(request)
+        return relay_add(b.get("text", ""), b.get("for", "tablet"), b.get("from", "pc"))
+
+    @app.get("/api/relay/next")
+    def api_relay_next(request: Request):
+        return relay_next(request.query_params.get("for", "tablet"))
+
+    @app.post("/api/relay/done")
+    async def api_relay_done(request: Request):
+        b = await body(request)
+        return relay_done(b.get("id"), b.get("result"))
+
+    @app.get("/api/relay/peers")
+    def api_relay_peers():
+        return relay_peers()
+
+    @app.get("/api/relay/{jid}")
+    def api_relay_get(jid: str):
+        return relay_get(jid)
+
     return app
 
 
@@ -550,6 +871,12 @@ def lan_ips():
 
 def main():
     import uvicorn
+    if IS_WIN:
+        try:                                    # พิกัดเมาส์/ภาพจอเป็นพิกเซลจริง (จอ 125%/150% ไม่เพี้ยน)
+            import ctypes
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:  # noqa: BLE001
+            pass
     token = load_token()
     threading.Thread(target=_sample_top, daemon=True).start()
     log("◈ JARVIS พร้อมทำงาน")

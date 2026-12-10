@@ -39,6 +39,8 @@ def log(*a):
 
 
 def owner_chat_id():
+    if getattr(config, "DESKTOP", False):
+        return "desktop"
     if config.ANDROID_APP:
         return "app"                       # แอป: พูดกับพิมพ์ใช้ประวัติแชทเดียวกัน → คุยต่อเนื่องข้ามกันได้
     return min(config.ALLOWED_USER_IDS) if config.ALLOWED_USER_IDS else 0
@@ -99,6 +101,7 @@ class VoiceCtx:
         pid = "v" + uuid.uuid4().hex[:10]
         flag = os.path.join(config.DATA_DIR, f"vconfirm_{pid}.txt")
         msg = None
+        ui.confirm_request(description, flag)      # HUD บนคอม: ปุ่ม ✓/✕
         try:
             if self.tg and self.chat_id:      # ปุ่มใน Telegram (บอท Telegram จะเขียนผลลงไฟล์ให้)
                 try:
@@ -138,6 +141,7 @@ class VoiceCtx:
             if ok is None and os.path.exists(flag):       # ตอบผ่านปุ่ม Telegram
                 ok = open(flag).read().strip() == "ok"
             ok = bool(ok)
+            ui.confirm_done(ok)
             import voice_profile
             voice.ack(f"ได้{voice_profile.pol()}" if ok else f"ยกเลิกแล้ว{voice_profile.pol()}")     # ไม่รอพูดจบ ทำงานต่อทันที
             if msg and self.tg:
@@ -408,6 +412,9 @@ _POLITE = r"(ให้หน่อย|หน่อย|ให้ที|ที|ด
 
 def quick_command(text, ctx):
     """คำสั่งง่ายๆ ที่ทำได้ทันที (~0.3 วินาที) คืนคำตอบที่จะพูด หรือ None ถ้าต้องให้ AI คิด"""
+    if getattr(config, "DESKTOP", False):
+        import desktop_tools
+        return desktop_tools.quick(text, ctx)
     import phone_tools
     import quick
     import voice_profile
@@ -691,8 +698,9 @@ def mic_watchdog(ctx):
                   ("🎙️ ไมค์ถูกระบบปิดชั่วคราว (Termux อยู่เบื้องหลัง) — เปิดหน้า Termux ค้างไว้ "
                    "หรือย่อเป็นหน้าต่างลอยเล็กๆ แล้วพูดได้ตามปกติ / สั่งผ่าน Telegram ได้ตลอด")
             log(msg)
-            os.system("termux-notification --id aimic -t '🎙️ ผู้ช่วยฟังไม่ได้ตอนนี้' "
-                      "-c 'เปิด Termux ค้างไว้ (หรือหน้าต่างลอย) เพื่อสั่งด้วยเสียง' >/dev/null 2>&1")
+            if not config.ANDROID_APP and not getattr(config, "DESKTOP", False):
+                os.system("termux-notification --id aimic -t '🎙️ ผู้ช่วยฟังไม่ได้ตอนนี้' "
+                          "-c 'เปิด Termux ค้างไว้ (หรือหน้าต่างลอย) เพื่อสั่งด้วยเสียง' >/dev/null 2>&1")
             if config.VOICE_TO_TELEGRAM and ctx.tg and ctx.chat_id:
                 try:
                     ctx.tg.send_message(ctx.chat_id, msg)
@@ -701,7 +709,8 @@ def mic_watchdog(ctx):
         elif not blocked and warned:
             warned = False
             log("🎙️ ไมค์กลับมาใช้ได้แล้ว")
-            os.system("termux-notification-remove aimic >/dev/null 2>&1")
+            if not config.ANDROID_APP and not getattr(config, "DESKTOP", False):
+                os.system("termux-notification-remove aimic >/dev/null 2>&1")
 
 
 def announce_notifications(ctx):
@@ -754,6 +763,13 @@ def announce_notifications(ctx):
     conversation(ctx)
 
 
+PTT = threading.Event()      # กดปุ่ม/แตะวง HUD/ปุ่มลัด = เริ่มฟังคำสั่งทันทีไม่ต้องเรียกชื่อ
+
+
+def push_to_talk():
+    PTT.set()
+
+
 def wake_loop(ctx):
     global MIC
     log("👂 รอคำปลุก:", ", ".join(config.WAKE_WORDS))
@@ -787,6 +803,14 @@ def wake_loop(ctx):
                 log("proactive say:", e)
             if _ENROLLING[0]:                          # กำลังสอนเสียง → ไม่แย่งไมค์
                 time.sleep(0.5)
+                continue
+            if PTT.is_set():                           # กดปุ่มพูด → ฟังคำสั่งเลย
+                PTT.clear()
+                ui.listening()
+                voice.ack("ครับ")
+                time.sleep(0.5)
+                conversation(ctx, first_text=None)
+                ui.idle()
                 continue
             pcm = get_mic().utterance(max_seconds=12 if always_listen() else 7.4, end_silence=config.VAD_END_SILENCE,
                                       wait_timeout=1.5)          # คืนทุก 1.5 วิ ถ้าเงียบ (เช็คงานอื่น/การสอนเสียง)
@@ -996,7 +1020,8 @@ def main():
             pass
     with open(LOCK, "w") as f:
         f.write(str(os.getpid()))
-    os.system("termux-wake-lock >/dev/null 2>&1")
+    if not getattr(config, "DESKTOP", False):
+        os.system("termux-wake-lock >/dev/null 2>&1")
     ctx = VoiceCtx(owner_chat_id())
     try:
         if "--test" in sys.argv:

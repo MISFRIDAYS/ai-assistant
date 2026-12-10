@@ -3,12 +3,16 @@
 
 รอคิวได้ไม่เกิน WAIT วินาที — ถ้ามีคำสั่งค้างถือล็อกไว้ จะทำต่อเลย (ดีกว่าบอทเงียบไปทั้งตัว)"""
 import contextlib
-import fcntl
 import os
 import threading
 import time
 
 import config
+
+try:
+    import fcntl
+except ImportError:          # Windows (JARVIS Desktop) — ไม่มี Termux:API ให้ล็อก
+    fcntl = None
 
 _tlock = threading.Lock()
 WAIT = 20
@@ -17,6 +21,9 @@ WAIT = 20
 @contextlib.contextmanager
 def termux_api():
     path = os.path.join(config.DATA_DIR, "termux_api.lock")
+    if fcntl is None:
+        yield
+        return
     got_t = _tlock.acquire(timeout=WAIT)
     f = None
     locked = False

@@ -1095,6 +1095,15 @@ if pc_tools.enabled():
     LOCAL_GROUPS.append((("คอม", "pc", "พีซี", "โน้ตบุ๊ก", "โน๊ตบุ๊ค", "windows", "วินโดว์"), pc_tools.PC_TOOL_NAMES))
 
 
+if getattr(config, "DESKTOP", False):
+    # JARVIS บนคอม: โมเดลเห็นเฉพาะเครื่องมือคอม (ไม่มีเครื่องมือมือถือมาให้สับสน)
+    import desktop_tools  # noqa: E402
+    TOOLS = dict(desktop_tools.TOOLS)
+    CORE_TOOLS = list(desktop_tools.CORE_TOOLS)
+    LOCAL_BASE = list(desktop_tools.LOCAL_BASE)
+    LOCAL_GROUPS = list(desktop_tools.LOCAL_GROUPS)
+
+
 def relevant_tool_specs(text):
     """ชุดเครื่องมือสำหรับโมเดลเล็ก: พื้นฐาน + กลุ่มที่คำในข้อความเกี่ยวข้อง (ใช้ชื่อ/รายละเอียดเต็ม)"""
     low = (text or "").lower()
@@ -1125,6 +1134,8 @@ LEAN_TOOLS = [      # งานหลายขั้นในแอป (เค�
     "tap_visual", "type_text", "swipe", "press_key", "send_dm", "send_to_app", "find_files", "read_file",
     "list_notifications", "brightness", "volume_step",
 ]
+if getattr(config, "DESKTOP", False):
+    LEAN_TOOLS = list(desktop_tools.LEAN_TOOLS)
 
 
 def claude_tool_specs(core_only=False, lean=False):
@@ -1155,6 +1166,11 @@ def claude_tool_specs(core_only=False, lean=False):
 
 def describe_action(name, args):
     """ข้อความสำหรับขออนุญาตผู้ใช้"""
+    if getattr(config, "DESKTOP", False):
+        import desktop_tools
+        d = desktop_tools.describe(name, args)
+        if d:
+            return d
     if name == "send_sms":
         return f"ส่ง SMS ถึง {args.get('number')}\nข้อความ: {args.get('text')}"
     if name == "make_call":

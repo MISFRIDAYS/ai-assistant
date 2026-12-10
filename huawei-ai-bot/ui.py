@@ -17,6 +17,29 @@ _pending = {"op": None}          # สถานะล่าสุดที่ร
 _state = {"last": "", "hide_at": 0.0, "started": False, "shown": False}
 
 
+HOOK = [None]                    # JARVIS Desktop: HUD ลอยรับสถานะแทนการแจ้งเตือน → fn(state, text, extra)
+
+
+def _hook(state, text="", extra=None):
+    fn = HOOK[0]
+    if fn is None:
+        return False
+    try:
+        fn(state, str(text or ""), extra)
+    except Exception:  # noqa: BLE001
+        pass
+    return True
+
+
+def confirm_request(description, flag_path):
+    """ขอยืนยัน: HUD แสดงปุ่ม ✓/✕ (กดแล้วเขียน ok/no ลงไฟล์ flag_path)"""
+    _hook("confirm", description, flag_path)
+
+
+def confirm_done(ok):
+    _hook("confirmed", "ok" if ok else "no")
+
+
 def _enabled():
     return config.UI_ENABLED and not config.MOCK_PHONE
 
@@ -113,24 +136,32 @@ def _app(state, text=""):
 
 
 def listening():
+    if _hook("listen", ""):
+        return None
     if config.ANDROID_APP:
         return _app("listen")
     _show("🎙️ กำลังฟัง…", "พูดได้เลยครับ")
 
 
 def heard(text):
+    if _hook("heard", text):
+        return None
     if config.ANDROID_APP:
         return _app("heard", text)
     _show("💬 คุณพูดว่า", text or "…")
 
 
 def thinking(text=""):
+    if _hook("think", text):
+        return None
     if config.ANDROID_APP:
         return _app("think", text)
     _show("🤔 กำลังคิด…", text or "สักครู่นะครับ")
 
 
 def speaking(text):
+    if _hook("speak", text):
+        return None
     if config.ANDROID_APP:
         _state["last"] = text
         return _app("speak", text)
@@ -142,6 +173,8 @@ def speaking(text):
 
 def done(text=""):
     """แสดงคำตอบค้างไว้สักครู่ แล้วหายเอง"""
+    if _hook("done", text or _state["last"]):
+        return None
     if config.ANDROID_APP:
         return _app("done", text or _state["last"])
     _show("🤖 ผู้ช่วย", text or _state["last"], ongoing=False)
@@ -150,6 +183,8 @@ def done(text=""):
 
 def idle():
     """ซ่อนการ์ด (รอคำปลุก)"""
+    if _hook("idle", ""):
+        return None
     if config.ANDROID_APP:
         return _app("idle")
     _state["hide_at"] = 0.0

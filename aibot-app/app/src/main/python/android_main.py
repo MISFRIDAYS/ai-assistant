@@ -417,10 +417,24 @@ def start_bot():
         app_index.ensure_background()
     except Exception:  # noqa: BLE001
         pass
+    _spawn("pc-relay", _pc_relay)      # รับงานที่ JARVIS บนคอมฝากมา + ซิงก์ความจำกับคอม (ไม่ได้ตั้งค่าคอม = เงียบๆ)
     if not c.ANTHROPIC_API_KEY and not c.GEMINI_API_KEY and not c.GROQ_API_KEY and not c.CLOUD_API_KEY \
             and c.LLM_PROVIDER != "ollama":
         Bridge.post("bot", "⚠️ ยังไม่ได้ใส่คีย์ AI — กด ⚙️ ตั้งค่า แล้วใส่คีย์ Claude หรือ Gemini ก่อนนะ")
     return True
+
+
+def _pc_relay():
+    """งานจากคอม ("จาร์วิส ส่งไลน์หาแม่ว่า…" ที่พูดบนคอม) → แท็บเล็ตทำ แล้วส่งผลกลับ · โชว์ในแชทของแอปด้วย"""
+    import agent
+    import pc_tools
+
+    def runner(text, ctx):
+        Bridge.post("bot", f"🖥️ งานจากคอม: {text}")
+        out = agent.chat("relay", "[งานที่บอสสั่งมาจาก JARVIS บนคอม ทำให้เสร็จแล้วสรุปผลสั้นๆ] " + text, ctx)
+        Bridge.post("bot", out)
+        return out
+    pc_tools.relay_loop("tablet", runner=runner)
 
 
 class _LogFile:

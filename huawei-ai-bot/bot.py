@@ -626,6 +626,8 @@ def main():
     tg.set_commands(prompts.COMMANDS)          # กด / ในแชทจะเห็นเมนูคำสั่ง
     log(f"✅ บอท @{me['username']} พร้อมทำงาน (AI={config.LLM_PROVIDER}, mock={config.MOCK_PHONE})")
     threading.Thread(target=reminder_loop, daemon=True).start()
+    import pc_tools
+    pc_tools.start_relay("tablet")              # รับงานที่ JARVIS บนคอมฝากมา + ซิงก์ความจำ (ถ้าตั้งค่าคอมไว้)
     if config.LLM_PROVIDER == "ollama":
         import ollama_client
         threading.Thread(target=ollama_client.warmup, daemon=True).start()   # โหลดโมเดลรอไว้ คำถามแรกไม่ช้า

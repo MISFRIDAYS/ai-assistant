@@ -118,6 +118,12 @@ def pc_line(st):
         return ""
     if st is False:
         return "ยังเชื่อมต่อคอมไม่ได้"
+    if getattr(config, "DESKTOP", False):
+        s = f"ซีพียู {st.get('cpu', '?')}% แรม {st.get('ram', '?')}%"
+        b = st.get("battery")
+        if isinstance(b, dict) and b.get("percent") is not None:
+            s += f" แบต {b['percent']}%"
+        return s
     s = f"คอมออนไลน์ ซีพียู {st.get('cpu', '?')}%"
     if (st.get("cpu") or 0) >= 85:
         s += " ทำงานหนักอยู่"
@@ -133,8 +139,10 @@ def _gather(budget=3.0):
             out[k] = fn()
         except Exception:  # noqa: BLE001
             pass
-    ths = [threading.Thread(target=run, args=(k, fn), daemon=True)
-           for k, fn in (("bat", _battery), ("rem", _next_reminder), ("agenda", _agenda), ("pc", _pc))]
+    jobs = (("rem", _next_reminder), ("agenda", _agenda), ("pc", _pc))
+    if not getattr(config, "DESKTOP", False):        # คอม: แบตอยู่ในสถานะคอมแล้ว
+        jobs = (("bat", _battery),) + jobs
+    ths = [threading.Thread(target=run, args=(k, fn), daemon=True) for k, fn in jobs]
     for t in ths:
         t.start()
     end = time.time() + budget
@@ -201,7 +209,11 @@ def boot_status(timeout=2.5):
     def voice():
         res["voice"] = _voice_check(timeout)
 
-    ts = [threading.Thread(target=f, daemon=True) for f in (pc, brain, voice)]
+    def tablet():
+        res["tablet"] = pc_tools.tablet_online(timeout)
+
+    fns = (pc, brain, voice) + ((tablet,) if getattr(config, "DESKTOP", False) else ())
+    ts = [threading.Thread(target=f, daemon=True) for f in fns]
     for t in ts:
         t.start()
     for t in ts:

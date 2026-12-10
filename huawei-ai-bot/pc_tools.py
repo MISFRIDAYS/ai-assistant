@@ -348,3 +348,181 @@ def _quick(text, ctx=None):
             return r
     return None
 
+
+
+# ---------------------------------------------------------------- ใช้ร่วมกันระหว่างคอมกับแท็บเล็ต
+# ความจำร่วม: รวมแบบสามทาง (ของที่เพิ่มฝั่งไหนก็ได้ ของที่ลืมฝั่งไหนก็ลบทั้งสองฝั่ง)
+# งานฝาก: คอมฝากงานไว้ที่ jarvis_server → แท็บเล็ตมารับไปทำ (แท็บเล็ตไม่ต้องเปิดพอร์ต)
+
+def _sync_state_path():
+    return os.path.join(config.DATA_DIR, "memory_sync.json")
+
+
+def merge_memory(local, remote, base):
+    """local/remote/base = รายการ {"text": …} → รายการที่รวมแล้ว (base = ผลซิงก์ครั้งก่อน)"""
+    lt = [m.get("text", "") for m in local]
+    rt = [m.get("text", "") for m in remote]
+    bt = set(base)
+    removed = (bt - set(lt)) | (bt - set(rt))
+    by = {}
+    for m in list(remote) + list(local):
+        t = m.get("text", "")
+        if t and t not in removed and t not in by:
+            by[t] = m
+    order = [t for t in rt + lt if t in by]
+    seen, out = set(), []
+    for t in order:
+        if t not in seen:
+            seen.add(t)
+            out.append(by[t])
+    return out
+
+
+def sync_memory():
+    """ซิงก์ความจำ extras.memory.json กับคอม → คืนจำนวนรายการ (ไม่โยน error)"""
+    import json
+    import extras
+    try:
+        remote = call("GET", "/api/memory").get("items") or []
+    except PcError:
+        return None
+    try:
+        with open(_sync_state_path(), encoding="utf-8") as f:
+            base = json.load(f).get("texts", [])
+    except (OSError, ValueError):
+        base = []
+    with extras._lock:
+        local = extras.memories()
+        merged = merge_memory(local, remote, base)
+        if [m.get("text") for m in merged] != [m.get("text") for m in local]:
+            extras._save("memory.json", merged)
+    if [m.get("text") for m in merged] != [m.get("text") for m in remote]:
+        try:
+            call("PUT", "/api/memory", {"items": merged})
+        except PcError:
+            return None
+    with open(_sync_state_path(), "w", encoding="utf-8") as f:
+        json.dump({"texts": [m.get("text") for m in merged]}, f, ensure_ascii=False)
+    return len(merged)
+
+
+def relay_ask(text, target="tablet", source="pc", wait=60, poll=1.5, ctx=None):
+    """ฝากงานให้อีกเครื่อง แล้วรอผล (ไม่เกิน wait วินาที)"""
+    import time
+    j = call("POST", "/api/relay", {"text": text, "for": target, "from": source})
+    jid = j.get("id")
+    end = time.time() + wait
+    told = False
+    while time.time() < end:
+        time.sleep(poll)
+        try:
+            j = call("GET", f"/api/relay/{jid}")
+        except PcError as e:
+            return f"ERROR: {e}"
+        if j.get("status") == "done":
+            return j.get("result") or "เรียบร้อย"
+        if j.get("status") == "working" and not told and ctx is not None:
+            told = True
+            try:
+                ctx.status("📲 แท็บเล็ตรับงานแล้ว กำลังทำ…")
+            except Exception:  # noqa: BLE001
+                pass
+    if j.get("status") == "waiting":
+        return "ERROR: แท็บเล็ตยังไม่มารับงาน (แอป JARVIS บนแท็บเล็ตปิดอยู่ หรือไม่ได้ต่อเน็ตเดียวกัน)"
+    return "แท็บเล็ตกำลังทำอยู่ ยังไม่เสร็จใน 1 นาที — เดี๋ยวเสร็จเองครับ"
+
+
+class RelayCtx:
+    """ctx ของงานที่คอมฝากมา: ไม่มีคนเฝ้าจอแท็บเล็ต → งานที่ต้องยืนยันให้ผ่านได้ เพราะเจ้าของสั่งเองจากคอม
+    (คอมถามยืนยันก่อนฝากแล้ว ถ้าเป็นงานเสี่ยง)"""
+
+    def __init__(self, base=None):
+        self.base = base
+        self.chat_id = getattr(base, "chat_id", "relay")
+        self.tg = getattr(base, "tg", None)
+
+    def confirm(self, text):  # noqa: ARG002
+        return True
+
+    def ask(self, text, timeout=60):  # noqa: ARG002
+        return None
+
+    def status(self, text):
+        try:
+            print("📨", text, flush=True)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def send_photo(self, path, caption=""):
+        pass
+
+    def __getattr__(self, k):
+        if self.base is not None:
+            return getattr(self.base, k)
+        raise AttributeError(k)
+
+
+def relay_once(name="tablet", runner=None, ctx=None):
+    """รับงานที่ฝากมา 1 งาน → ทำ → ส่งผลกลับ · คืน True ถ้ามีงาน"""
+    try:
+        j = call("GET", f"/api/relay/next?for={name}")
+    except PcError:
+        return False
+    if not j or not j.get("id"):
+        return False
+    if runner is None:
+        import agent
+
+        def runner(text, c):
+            return agent.chat("relay", "[งานที่บอสสั่งมาจากคอม ทำให้เสร็จแล้วสรุปผลสั้นๆ] " + text, c)
+    try:
+        out = runner(j["text"], ctx or RelayCtx())
+    except Exception as e:  # noqa: BLE001
+        out = f"ERROR: {e}"
+    try:
+        call("POST", "/api/relay/done", {"id": j["id"], "result": str(out or "เรียบร้อย")[:4000]})
+    except PcError:
+        pass
+    return True
+
+
+def relay_loop(name="tablet", every=4.0, mem_every=60.0, stop=None, runner=None, ctx=None):
+    """thread เบื้องหลังบนแท็บเล็ต (หรือคอม): รับงานฝาก + ซิงก์ความจำ · คอมปิดอยู่ = เงียบๆ รอต่อ"""
+    import time
+    last_mem = 0.0
+    while not (stop and stop.is_set()):
+        if config.paused():
+            time.sleep(every)
+            continue
+        try:
+            busy = relay_once(name, runner, ctx)
+            if time.time() - last_mem > mem_every:
+                last_mem = time.time()
+                sync_memory()
+        except Exception as e:  # noqa: BLE001
+            print("📨 relay:", e, flush=True)
+            busy = False
+        if not busy:
+            time.sleep(every)
+
+
+def start_relay(name="tablet", ctx=None):
+    """เริ่ม relay_loop ถ้าตั้งค่าคอมไว้ (เรียกครั้งเดียวตอนบอทเริ่ม)"""
+    import threading
+    if not enabled() or getattr(start_relay, "_t", None):
+        return None
+    t = threading.Thread(target=relay_loop, kwargs={"name": name, "ctx": ctx}, daemon=True, name="pc-relay")
+    t.start()
+    start_relay._t = t
+    return t
+
+
+def tablet_online(timeout=2.5, within=20):
+    """แท็บเล็ตมารับงานภายใน within วินาทีล่าสุดไหม (None = ไม่ได้ตั้งค่าคอม)"""
+    if not enabled():
+        return None
+    try:
+        ago = call("GET", "/api/relay/peers", timeout=timeout).get("tablet")
+    except PcError:
+        return False
+    return ago is not None and ago <= within

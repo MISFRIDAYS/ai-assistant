@@ -62,6 +62,9 @@ def _persona():
 
 def _base_prompt():
     """สำหรับงานบนเครื่องหลายขั้น (มีเครื่องมือ) — สั้น ชัด ให้โมเดลเล็กทำตามได้"""
+    if getattr(config, "DESKTOP", False):
+        import desktop_tools
+        return _persona() + desktop_tools.PROMPT
     return _persona() + """
 
 คุณกำลังทำงานบนเครื่องให้ผู้ใช้ด้วยเครื่องมือ กฎ:
@@ -87,7 +90,9 @@ def chat_prompt():
 ตอบคำถาม คุยเล่น ให้คำแนะนำ วิเคราะห์/สรุปข้อมูลที่แนบมา ได้อย่างฉลาดและเป็นธรรมชาติ
 ถ้ามีข้อมูลแนบมา (ผลค้นเว็บ/เนื้อหาไฟล์/รูป) ให้ตอบจากข้อมูลนั้น บอกตามจริงถ้าข้อมูลไม่พอ
 ถ้าผู้ใช้ขอให้ทำอะไรบนเครื่องแต่ระบบยังไม่ได้ทำ ให้บอกให้สั่งใหม่แบบชัดเจน (เช่น "ส่งข้อความหา X ในไลน์ว่า ...")""" \
-        + __import__("device").prompt() + extras.memory_prompt() + __import__("mind").self_prompt()
+        + ("\nตอนนี้บอสคุยผ่านไมค์คอม Windows (JARVIS Desktop) คำตอบจะถูกอ่านออกเสียง → ตอบสั้น"
+           if getattr(config, "DESKTOP", False) else __import__("device").prompt()) \
+        + extras.memory_prompt() + __import__("mind").self_prompt()
 
 
 # ---------------------------------------------------------------- ประวัติแชท
@@ -519,6 +524,8 @@ LAST_QUICK = [0.0]      # เวลาที่ตอบด้วยคำสั
 def _quick(chat_id, history, stamp, user_content, ctx):
     """คำสั่งด่วน (ไม่ผ่าน AI) — คืนข้อความตอบ หรือ None"""
     if not config.QUICK_COMMANDS or any(b.get("type") != "text" for b in user_content):
+        return None
+    if getattr(config, "DESKTOP", False):          # คอม: คำสั่งด่วนของมือถือใช้ไม่ได้ (voice_chat ใช้ desktop_tools.quick)
         return None
     texts = [b.get("text", "") for b in user_content if b.get("type") == "text"]
     try:

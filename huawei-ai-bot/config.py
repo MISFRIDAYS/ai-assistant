@@ -4,6 +4,29 @@ import os
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # ANDROID_APP=1: รันในแอป APK (คุมจอด้วย Accessibility แทน ADB/Termux) — ข้อมูลอยู่ในโฟลเดอร์ของแอป
 ANDROID_APP = os.environ.get("ANDROID_APP", "") == "1"
+# DESKTOP=1: JARVIS บนคอม Windows (desktop/app.py) — ไมค์/ลำโพงคอม · คุมคอมผ่าน jarvis_server ในเครื่อง
+DESKTOP = os.environ.get("DESKTOP", "") == "1"
+DESKTOP_HOME = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "JarvisDesktop")
+
+
+def _desktop_token():
+    """รหัสของเซิร์ฟเวอร์ JARVIS ในเครื่อง (install_jarvis.ps1 เขียนไว้)"""
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    for p in (os.path.join(base, "JarvisServer", "jarvis_token.txt"),
+              os.path.join(os.path.expanduser("~"), ".jarvis_token")):
+        try:
+            with open(p, encoding="utf-8-sig") as f:
+                t = f.read().strip()
+            if t:
+                return t
+        except OSError:
+            pass
+    return ""
+
+
+if DESKTOP:
+    os.environ.setdefault("BOT_DATA_DIR", os.path.join(DESKTOP_HOME, "data"))
+    os.environ.setdefault("BOT_ENV_FILE", os.path.join(DESKTOP_HOME, ".env"))
 DATA_DIR = os.environ.get("BOT_DATA_DIR") or os.path.join(BASE_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
 
@@ -22,6 +45,21 @@ def _load_env(path):
 
 
 _load_env(os.environ.get("BOT_ENV_FILE") or os.path.join(BASE_DIR, ".env"))
+if DESKTOP:     # ค่าเริ่มต้นของคอม: ทุกอย่างอยู่ในเครื่องเดียวกัน (.env ทับได้)
+    for _k, _v in (("OLLAMA_URL", "http://127.0.0.1:11434"),
+                   ("LOCAL_STT_URL", "http://127.0.0.1:8765"),
+                   ("STT_PROVIDER", "auto"),
+                   ("PC_SERVER_URL", "http://127.0.0.1:8766"),
+                   ("MOCK_PHONE", "0"),
+                   ("BARGE_IN", "1"),
+                   ("FOLLOWUP_SECONDS", "15"),
+                   ("ROUTER", "0"),                  # ตัวแยกเจตนาของมือถือ ไม่ใช้บนคอม
+                   ("ENABLE_ADB", "0"),
+                   ("DISABLED_TOOLS", "-"),
+                   ("DEVICE_PROFILE", "none"),
+                   ("NOTIFY_ANNOUNCE", "0"),
+                   ("UI_ENABLED", "1")):
+        os.environ.setdefault(_k, _v)
 
 
 def _bool(name, default="0"):
@@ -256,7 +294,7 @@ BOOT_GREET_MIN = int(os.environ.get("BOOT_GREET_MIN", "60"))       # ทัก�
 # เซิร์ฟเวอร์ JARVIS บนคอม (windows/jarvis_server.py) — สั่งงานคอมจากมือถือ
 #   ใส่ได้หลายที่ คั่นด้วย , เช่น http://100.101.102.103:8766,http://192.168.1.50:8766  (ตั้งด้วย bash set_pc.sh)
 PC_SERVER_URL = os.environ.get("PC_SERVER_URL", "").strip()
-PC_TOKEN = os.environ.get("PC_TOKEN", "").strip()
+PC_TOKEN = os.environ.get("PC_TOKEN", "").strip() or (_desktop_token() if DESKTOP else "")
 PC_TIMEOUT = float(os.environ.get("PC_TIMEOUT", "8"))
 MAX_HISTORY = int(os.environ.get("MAX_HISTORY", "20"))
 CONFIRM_TIMEOUT = int(os.environ.get("CONFIRM_TIMEOUT", "120"))

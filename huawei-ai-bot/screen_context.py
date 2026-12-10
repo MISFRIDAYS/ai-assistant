@@ -89,6 +89,8 @@ def snapshot():
 
 def scan_async():
     """เรียกตอนได้ยินคำปลุก — สแกนเบื้องหลังระหว่างรอผู้ใช้พูดคำสั่ง"""
+    if getattr(config, "DESKTOP", False):         # คอม: ไม่มีจอมือถือให้สแกน
+        return
     if _last["busy"]:
         return
     _last["busy"] = True

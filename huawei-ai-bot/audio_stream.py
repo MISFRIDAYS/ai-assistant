@@ -593,12 +593,97 @@ class AndroidMic(MicStream):
             pass
 
 
+class _SoundDeviceSource:
+    """ไมค์คอม (Windows/Mac/Linux) ผ่าน sounddevice — เสียงดิบ s16 mono 16kHz เข้าคิว"""
+
+    def __init__(self, device=None):
+        import queue
+        import sounddevice as sd
+        self.q = queue.Queue(maxsize=400)
+        self.buf = b""
+
+        def cb(indata, frames, t, status):  # noqa: ARG001
+            if self.q.full():
+                try:
+                    self.q.get_nowait()
+                except Exception:  # noqa: BLE001
+                    pass
+            self.q.put_nowait(bytes(indata))
+
+        dev = device if device not in ("", None) else None
+        if isinstance(dev, str) and dev.isdigit():
+            dev = int(dev)
+        self.stream = sd.RawInputStream(samplerate=RATE, channels=1, dtype="int16",
+                                        blocksize=FRAME_SAMPLES, device=dev, callback=cb)
+        self.stream.start()
+
+    def read(self, n):
+        while len(self.buf) < n:
+            self.buf += self.q.get(timeout=3)
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def close(self):
+        try:
+            self.stream.stop()
+            self.stream.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+class DesktopMic(MicStream):
+    """โหมดคอม (DESKTOP=1): ไมค์ของคอม · source = อะไรก็ได้ที่มี read(n)/close() (เทสต์ใช้ตัวปลอม)"""
+
+    def __init__(self, source=None):
+        self.src = source or _SoundDeviceSource(os.environ.get("MIC_DEVICE", ""))
+        self.proc = None
+        self.closed = False
+        self._start_reader()
+        self.noise = 120.0
+
+    def _read_exact(self):
+        if self.closed:
+            raise RuntimeError("ปิดไมค์แล้ว")
+        try:
+            chunk = self.src.read(FRAME_BYTES)
+        except Exception as e:  # noqa: BLE001
+            raise RuntimeError(f"ไมค์คอมหยุดส่งเสียง: {e}") from e
+        if not chunk:
+            raise RuntimeError("ไมค์คอมหยุดส่งเสียง")
+        return chunk[:FRAME_BYTES].ljust(FRAME_BYTES, b"\x00")
+
+    def restart(self):
+        try:
+            self.src.close()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self.src = _SoundDeviceSource(os.environ.get("MIC_DEVICE", ""))
+        except Exception as e:  # noqa: BLE001
+            print(f"🎙️ เปิดไมค์คอมใหม่ไม่ได้: {e}", flush=True)
+            return False
+        if self.reader_dead():
+            self.closed = False
+            self._start_reader()
+        self.last_sound = time.time()
+        return True
+
+    def close(self):
+        self.closed = True
+        try:
+            self.src.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def open_mic():
     """เลือกวิธีฟังที่ดีที่สุดที่เครื่องรองรับ"""
     if config.MOCK_PHONE:
         return MockMic(), "mock"
     if config.ANDROID_APP:
         return AndroidMic(), "realtime-app"
+    if getattr(config, "DESKTOP", False):
+        return DesktopMic(), "realtime-desktop"
     for cls, name in ((MicStream, "realtime"), (AmrStream, "realtime-amr")):
         m = None
         try:

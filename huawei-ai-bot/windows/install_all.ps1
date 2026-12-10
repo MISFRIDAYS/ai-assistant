@@ -2,24 +2,26 @@
 #   1) Ollama  (สมอง AI: qwen3.5:9b)   พอร์ต 11434
 #   2) Whisper (ถอดเสียงไทย)            พอร์ต 8765
 #   3) JARVIS  (สั่งงานคอม + HUD)       พอร์ต 8766
-# ใช้ตัวติดตั้งเดิมทั้ง 3 ตัวตามลำดับ — รันซ้ำได้ ตัวที่ติดตั้งแล้วจะข้าม/อัปเดตเอง
+#   4) JARVIS Desktop (คุยผ่านไมค์คอม ตอบเป็นเสียง ไอคอนถาด + HUD ลอย)
+# ใช้ตัวติดตั้งเดิมทั้ง 4 ตัวตามลำดับ — รันซ้ำได้ ตัวที่ติดตั้งแล้วจะข้าม/อัปเดตเอง
 $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $env:JARVIS_ALL = '1'          # บอกตัวติดตั้งย่อยว่าไม่ต้องหยุดรอกด Enter ตอนจบ
 
-Write-Host "=== ◈ ติดตั้ง JARVIS Workstation (Ollama + Whisper + JARVIS) ===" -ForegroundColor Cyan
+Write-Host "=== ◈ ติดตั้ง JARVIS Workstation (Ollama + Whisper + JARVIS + JARVIS Desktop) ===" -ForegroundColor Cyan
 Write-Host "การ์ดจอที่ออกแบบไว้: RTX 5060 Ti 16GB — สมอง ~7-10GB + ถอดเสียง ~2-4GB"
 
 $steps = @(
   @{ n = 'Ollama (สมอง AI)';      f = 'install_ollama.ps1';  url = 'http://127.0.0.1:11434/api/tags' },
   @{ n = 'Whisper (ถอดเสียงไทย)'; f = 'install_whisper.ps1'; url = 'http://127.0.0.1:8765/health' },
-  @{ n = 'JARVIS (สั่งงานคอม)';   f = 'install_jarvis.ps1';  url = 'http://127.0.0.1:8766/health' }
+  @{ n = 'JARVIS (สั่งงานคอม)';   f = 'install_jarvis.ps1';  url = 'http://127.0.0.1:8766/health' },
+  @{ n = 'JARVIS Desktop (ไมค์คอม)'; f = 'install_desktop.ps1'; url = $null }
 )
 $i = 0
 foreach ($s in $steps) {
   $i++
   Write-Host ""
-  Write-Host "################ [$i/3] $($s.n) ################" -ForegroundColor Magenta
+  Write-Host "################ [$i/$($steps.Count)] $($s.n) ################" -ForegroundColor Magenta
   & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot $s.f)
   if ($LASTEXITCODE -ne 0) { Write-Host "  !! $($s.n) ติดตั้งไม่ครบ — ทำขั้นต่อไปก่อน แล้วค่อยรันไฟล์นี้ซ้ำ" -ForegroundColor Yellow }
 }
@@ -29,6 +31,12 @@ Write-Host ""
 Write-Host "################ ตรวจสถานะ ################" -ForegroundColor Magenta
 foreach ($s in $steps) {
   $ok = $false
+  if (-not $s.url) {             # JARVIS Desktop ไม่มีพอร์ต → ดูว่าโปรแกรมเปิดอยู่ไหม
+    $pw = Join-Path $env:LOCALAPPDATA 'JarvisDesktop\venv\Scripts\pythonw.exe'
+    $ok = [bool](Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $pw })
+    if ($ok) { Write-Host "  ✓ $($s.n)" -ForegroundColor Green } else { Write-Host "  ✗ $($s.n) ยังไม่เปิด (ดับเบิลคลิก เปิดJARVISDesktop.bat)" -ForegroundColor Yellow }
+    continue
+  }
   for ($t = 0; $t -lt 20 -and -not $ok; $t++) {
     try { Invoke-RestMethod $s.url -TimeoutSec 3 | Out-Null; $ok = $true } catch { Start-Sleep -Seconds 3 }
   }

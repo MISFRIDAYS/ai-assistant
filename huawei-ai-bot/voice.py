@@ -864,6 +864,8 @@ def warmup():
 def _player():
     if config.ANDROID_APP:
         return "app"
+    if getattr(config, "DESKTOP", False):
+        return "desktop"
     if shutil.which("play-audio"):
         return "play-audio"
     if shutil.which("termux-media-player"):
@@ -915,6 +917,9 @@ def stop_playing():
             pass
     if _player() == "termux-media-player":
         _api(["termux-media-player", "stop"])
+    elif _player() == "desktop":
+        from desktop import audio as _da
+        _da.stop()
     elif _player() == "app":
         import android_shim
         android_shim.bridge().stopPlay()
@@ -928,6 +933,12 @@ def _play(path, wait=True):
             print(f"🔇 ไม่มีไฟล์เสียง ข้ามการพูด: {path}", flush=True)
             return
         android_shim.bridge().play(path, bool(wait))
+        return
+    if p == "desktop":                        # คอม: ใส่เอฟเฟกต์ JARVIS แล้วเล่นออกลำโพงคอม
+        from desktop import audio as _da
+        if not path or not os.path.exists(path) or os.path.getsize(path) < 200:
+            return
+        _da.play(path, wait=bool(wait))
         return
     if p == "play-audio":
         proc = subprocess.Popen(["play-audio", path])
