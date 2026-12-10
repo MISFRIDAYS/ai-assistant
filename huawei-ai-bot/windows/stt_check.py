@@ -1,6 +1,6 @@
 """เทียบตัวถอดเสียงไทยด้วยเสียงของคุณเอง: Thonburian vs Typhoon (ความแม่น CER + ความเร็ว)
 
-1) ดูประโยคตัวอย่าง:     python windows\\stt_check.py --sentences
+1) ดูประโยคตัวอย่าง:     "%LOCALAPPDATA%\\WhisperServer\\venv\\Scripts\\python.exe" windows\\stt_check.py --sentences
 2) อัดเสียงตามประโยค (มือถือ/Voice Recorder) ใส่โฟลเดอร์เดียวกัน ตั้งชื่อ 01.m4a 02.m4a …
    แล้วสร้าง 01.txt 02.txt … เป็นข้อความที่พูดจริง (หรือใช้ --sentences --write โฟลเดอร์ ให้สร้าง .txt ให้)
 3) รันด้วย Python ของ Whisper (มี PyTorch + transformers อยู่แล้ว):

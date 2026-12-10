@@ -28,9 +28,9 @@
 | ถอดเสียงไทย | Thonburian Whisper large-v3 | Typhoon Whisper turbo / large-v3 | NanoGPT Whisper (`STT_PROVIDER=auto`) |
 | สั่งงานคอม | JARVIS (พอร์ต 8766) | — | — |
 
-1. บนคอม: ดับเบิลคลิก `huawei-ai-bot/windows/ติดตั้งทั้งหมด.bat` (Ollama → Whisper → JARVIS) จบแล้วได้ที่อยู่ + รหัสชุดเดียว
+1. บนคอม: โหลด repo เป็น ZIP → แตกไฟล์ (เช่น `C:\JARVIS`) → ดับเบิลคลิก `huawei-ai-bot/windows/ติดตั้งทั้งหมด.bat` (Ollama → Whisper → JARVIS) จบแล้วได้ที่อยู่ + รหัสชุดเดียว
 2. ในแอป: ตั้งค่า → ◈ JARVIS · คอมพิวเตอร์ → 🖥️ เชื่อมคอม → แอปหา Ollama + Whisper บนคอมแล้วตั้งค่าให้เอง
    (ยังไม่มีคีย์คลาวด์ → ถามคีย์ NanoGPT ไว้ใช้ตอนคอมปิด) · Termux: `bash set_pc.sh <รหัส> <IP>`
 3. เลือกโมเดลที่เก่งไทยที่สุดบนเครื่องคุณ (ไม่บังคับ):
-   - `python windows\model_check.py` — 26 คำสั่งไทยจริง × ทุกโมเดลใน Ollama → ตาราง ถูก/เร็ว + ตัวที่แนะนำ
-   - `python windows\stt_check.py --sentences` แล้วอัดเสียงตาม → `…\WhisperServer\venv\Scripts\python.exe windows\stt_check.py <โฟลเดอร์>` เทียบ CER + ความเร็ว
+   - `"%LOCALAPPDATA%\JarvisServer\venv\Scripts\python.exe" windows\model_check.py` — 26 คำสั่งไทยจริง × ทุกโมเดลใน Ollama → ตาราง ถูก/เร็ว + ตัวที่แนะนำ
+   - `"%LOCALAPPDATA%\WhisperServer\venv\Scripts\python.exe" windows\stt_check.py --sentences` แล้วอัดเสียงตาม → `"%LOCALAPPDATA%\WhisperServer\venv\Scripts\python.exe" windows\stt_check.py <โฟลเดอร์>` เทียบ CER + ความเร็ว

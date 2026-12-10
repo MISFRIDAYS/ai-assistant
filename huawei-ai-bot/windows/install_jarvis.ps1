@@ -41,7 +41,7 @@ Copy-Item -Force (Join-Path $PSScriptRoot 'hud\index.html') (Join-Path $Dir 'hud
 if (-not (Test-Path $Py)) { & $base -m venv $Venv }
 if (-not (Test-Path $Py)) { Fail "สร้าง venv ไม่สำเร็จ" }
 & $Py -m pip install --upgrade pip --quiet
-& $Py -m pip install --upgrade fastapi "uvicorn[standard]" psutil pillow
+& $Py -m pip install --upgrade fastapi "uvicorn[standard]" psutil pillow requests   # requests: ให้ model_check.py ใช้ได้
 if ($LASTEXITCODE -ne 0) { Fail "ติดตั้งไลบรารีไม่สำเร็จ — เช็คอินเทอร์เน็ตแล้วรันใหม่" }
 Ok "ติดตั้งเสร็จ"
 

@@ -1,8 +1,8 @@
 """เทียบโมเดล Ollama บนคอมด้วยคำสั่งภาษาไทยจริง → เลือกสมองที่เหมาะกับ JARVIS ที่สุด
 
-รันบนคอม (ในโฟลเดอร์ huawei-ai-bot):
-    python windows\\model_check.py                       # ทุกโมเดลที่มีใน Ollama
-    python windows\\model_check.py --models qwen3.5:9b,gemma4:12b --repeat 2
+รันบนคอม (ในโฟลเดอร์ huawei-ai-bot) ด้วย Python ที่ติดตั้งมากับ JARVIS:
+    "%LOCALAPPDATA%\\JarvisServer\\venv\\Scripts\\python.exe" windows\\model_check.py            # ทุกโมเดลใน Ollama
+    "%LOCALAPPDATA%\\JarvisServer\\venv\\Scripts\\python.exe" windows\\model_check.py --models qwen3.5:9b,gemma4:12b --repeat 2
 
 แต่ละประโยคส่งเข้าโมเดลพร้อมเครื่องมือชุดจริงของผู้ช่วย (phone_tools.relevant_tool_specs + system prompt จริง)
 แล้วให้คะแนน: เลือกเครื่องมือถูกไหม · อาร์กิวเมนต์หลักถูกไหม · ตอบเร็วแค่ไหน

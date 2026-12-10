@@ -55,6 +55,10 @@ Write-Host "บนมือถือ: ตั้งค่า → ◈ JARVIS · �
 Write-Host "แอปจะหา Ollama + Whisper บนคอมนี้แล้วตั้งค่าให้เองทั้งหมด (คอมปิด → สลับไป NanoGPT)"
 Write-Host ""
 Write-Host "เลือกโมเดลที่เก่งไทยที่สุดบนเครื่องนี้ (ไม่บังคับ):" -ForegroundColor White
-Write-Host "  python windows\model_check.py     — เทียบสมอง AI ด้วยคำสั่งภาษาไทย"
-Write-Host "  python windows\stt_check.py       — เทียบตัวถอดเสียงด้วยเสียงของคุณ"
+$root = Split-Path $PSScriptRoot
+Write-Host "  สมอง AI (คำสั่งภาษาไทย 26 ประโยค):"
+Write-Host "    cd `"$root`""
+Write-Host "    & `"$env:LOCALAPPDATA\JarvisServer\venv\Scripts\python.exe`" windows\model_check.py" -ForegroundColor Yellow
+Write-Host "  ถอดเสียง (อัดเสียงตาม --sentences ก่อน):"
+Write-Host "    & `"$env:LOCALAPPDATA\WhisperServer\venv\Scripts\python.exe`" windows\stt_check.py --sentences" -ForegroundColor Yellow
 Read-Host "กด Enter เพื่อปิด"
