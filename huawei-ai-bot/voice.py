@@ -76,6 +76,32 @@ def _wake_only(n):
         or (n.endswith(("วิส", "วิช", "วิซ", "วิด", "jarvis")) and len(n) <= 12)
 
 
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿️‍�←-⇿■-◿]+")
+
+
+def clean_stt(text):
+    """ลบอีโมจิ/สัญลักษณ์ที่ Whisper ชอบหลอนต่อท้าย ("เฮ้! จาร์วิส! ❤️❤️❤️…") ไม่ให้ทั้งประโยคถูกทิ้ง"""
+    t = _EMOJI.sub(" ", text or "")
+    t = re.sub(r"([!?.,…])(\s*\1)+", r"\1", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _wake_prefix(text):
+    """ข้อความขึ้นต้นด้วยคำปลุก → คืนส่วนคำปลุกตามต้นฉบับ (เช่น "จาร์วิส") ไม่งั้น "" """
+    n = _norm_t(text)
+    try:
+        wakes = sorted({_norm_t(w) for w in config.WAKE_WORDS if _norm_t(w)}, key=len, reverse=True)
+    except Exception:  # noqa: BLE001
+        return ""
+    w = next((w for w in wakes if n.startswith(w)), "")
+    if not w:
+        return ""
+    for i in range(1, len(text) + 1):
+        if _norm_t(text[:i]) == w:
+            return text[:i].strip()
+    return ""
+
+
 _REPEAT_SHORT = re.compile(r"(.{2,6})\1{3,}")         # คำซ้ำวนๆ "เปิดเปิดเปิดเปิด"
 _REPEAT_LONG = re.compile(r"(.{4,24}?)\1{2,}")        # วลียาวซ้ำ 3 รอบ "ภรรยาสันทร์ภรรยาสันทร์ภรรยาสันทร์"
 
@@ -97,6 +123,12 @@ def is_hallucination(text, prompt=""):
         return True
     if _REPEAT_SHORT.search(n) or _REPEAT_LONG.search(n):
         return True
+    # วนวลีเดิมจนโดนตัดกลางคำ: "โน้ตของคุณ, โน้ตของคุณ, โน้ตของ" (ซ้ำ ≥2 + ท่อนสุดท้ายเป็นต้นของวลีที่ซ้ำ)
+    parts = [_norm_t(p) for p in re.split(r"[,，]", t) if _norm_t(p)]
+    if len(parts) >= 3:
+        dup = {p for p in parts[:-1] if len(p) >= 3 and parts[:-1].count(p) >= 2}
+        if any(d != parts[-1] and d.startswith(parts[-1]) for d in dup):
+            return True
     pn = _norm_t(prompt)
     if pn and len(n) >= 4 and n in pn:                     # ท่องคำใบ้ (ชื่อแอป/ชื่อคน) ออกมาเอง
         return True
@@ -523,7 +555,11 @@ def _judge(text, segs, prompt, engine):
     _last["dropped"] = ""
     _last["no_speech"], _last["logprob"] = None, None
     why = ""
+    text = clean_stt(text)
+    if segs and all(isinstance(x, dict) and "text" in x for x in segs):
+        segs = [{**x, "text": clean_stt(x.get("text"))} for x in segs]
     segs, text = _trim_segments(segs, text, prompt)
+    text = clean_stt(text)
     if segs:
         try:
             nsp = min(float(x.get("no_speech_prob", 0) or 0) for x in segs)
@@ -536,7 +572,12 @@ def _judge(text, segs, prompt, engine):
         except (TypeError, ValueError, AttributeError):
             pass
     if not why and is_hallucination(text, prompt):
-        why = "ข้อความแต่งเอง/ภาษาแปลก"
+        wake = _wake_prefix(text)
+        if wake:                                  # "จาร์วิส, โน้ตของคุณ, โน้ตของคุณ…" → เรียกจริง ส่วนท้ายหลอน
+            print(f"✂️ เก็บแค่คำปลุก: {text[:40]!r} → {wake!r}", flush=True)
+            text = wake
+        else:
+            why = "ข้อความแต่งเอง/ภาษาแปลก"
     _last["why"] = why
     HISTORY.append({"t": time.strftime("%H:%M:%S"), "engine": engine, "text": text[:80], "kept": not why,
                     "why": why, "nsp": _last["no_speech"], "lp": _last["logprob"],

@@ -11,6 +11,7 @@
 รันเอง:  python whisper_server.py
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -94,11 +95,21 @@ def is_silent(audio):
     return loud < 0.02 and loud < floor * SPEECH_RATIO      # ดังพอสมควรแล้ว (≥0.02) นับเป็นเสียงพูดเสมอ
 
 
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\uFFFD\u2190-\u21FF\u25A0-\u25FF]+")
+
+
+def clean(text):
+    """ตัดอีโมจิที่โมเดลไทยชอบหลอนต่อท้าย ("เฮ้! จาร์วิส! ❤️❤️❤️…")"""
+    t = _EMOJI.sub(" ", text or "")
+    t = re.sub(r"([!?.,…])(\s*\1)+", r"\1", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
 def transcribe(audio, language="th", prompt=""):
     # จำกัดความยาวคำตอบตามความยาวเสียง: ภาษาไทยพูดเร็วสุด ~11 token/วินาที → เผื่อเป็น 20
     # (กัน Whisper "หลอน" วนคำเดิมจนเต็ม 440 token ตอนเสียงเบา/เสียงรบกวน — เคยกินเวลาเป็นสิบวินาที)
     kw = {"language": language, "task": "transcribe",
-          "max_new_tokens": int(min(440, 24 + 20 * len(audio) / SR))}
+          "max_new_tokens": int(min(440, 16 + 12 * len(audio) / SR))}
     if prompt:
         try:
             kw["prompt_ids"] = _pipe.tokenizer.get_prompt_ids(prompt, return_tensors="pt").to(_pipe.device)
@@ -106,14 +117,14 @@ def transcribe(audio, language="th", prompt=""):
             pass
     with _lock:
         r = _pipe({"raw": audio, "sampling_rate": SR}, return_timestamps=True, generate_kwargs=kw)
-    text = (r.get("text") or "").strip()
+    text = clean(r.get("text"))
     if prompt and text.startswith(prompt):            # transformers บางรุ่นคืนคำใบ้ติดมาด้วย
         text = text[len(prompt):].strip()
     segs = []
     for c in r.get("chunks") or []:
         st, en = (c.get("timestamp") or (0.0, None))
         segs.append({"start": float(st or 0.0), "end": float(en if en is not None else len(audio) / SR),
-                     "text": (c.get("text") or "").strip()})
+                     "text": clean(c.get("text"))})
     if not segs and text:
         segs = [{"start": 0.0, "end": len(audio) / SR, "text": text}]
     return text, segs

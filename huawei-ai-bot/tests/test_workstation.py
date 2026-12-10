@@ -311,3 +311,39 @@ class TestSttCheck(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEmojiHallucination(unittest.TestCase):
+    """โมเดล Whisper ไทยบนคอมหลอนอีโมจิต่อท้ายคำปลุก (จาก log จริงของผู้ใช้) → ต้องเก็บคำปลุกไว้ ไม่ทิ้งทั้งประโยค"""
+
+    def judge(self, text):
+        import voice
+        return voice._judge(text, [], "", "คอม (Whisper)")
+
+    def test_wake_with_emoji_tail_kept(self):
+        import voice_chat
+        for raw in ("เฮ้! จาร์วิส! " + "❤️" * 14, "เฮ้จาร์วิส!" + "⭐" * 16, "เฮ้ย เอไอ! " + "💬" * 30,
+                    "เฮ้ย! ชาร์วิส! " + "❤️" * 14):
+            out = self.judge(raw)
+            self.assertTrue(out, raw)
+            self.assertNotRegex(out, "[❤⭐💬]")
+            self.assertTrue(voice_chat.find_wake(out)[0], out)
+
+    def test_wake_with_repeated_tail_keeps_only_wake(self):
+        self.assertEqual(self.judge("จาร์วิส, โน้ตของคุณ, โน้ตของคุณ, โน้ตของ"), "จาร์วิส")
+
+    def test_pure_junk_dropped(self):
+        self.assertEqual(self.judge("⚡" * 30), "")
+        self.assertEqual(self.judge("โน้ตของคุณ โน้ตของคุณ โน้ตของคุณ โน้ตของคุณ"), "")
+
+    def test_normal_sentence_unchanged(self):
+        self.assertEqual(self.judge("จาร์วิส เปิดยูทูป"), "จาร์วิส เปิดยูทูป")
+
+    def test_server_clean(self):
+        if not HAVE_WIN:
+            self.skipTest("ไม่มีโฟลเดอร์ windows/")
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("ws_clean", os.path.join(_WIN, "whisper_server.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        self.assertEqual(m.clean("เฮ้! จาร์วิส! ❤️❤️❤️"), "เฮ้! จาร์วิส!")

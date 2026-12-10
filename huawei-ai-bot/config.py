@@ -289,7 +289,7 @@ def _guess_stt(*urls):
 
 if not LOCAL_STT_URL and os.environ.get("LOCAL_STT_GUESS", "1") != "0":
     LOCAL_STT_URL = _guess_stt(os.environ.get("OLLAMA_URL", ""), os.environ.get("PC_SERVER_URL", ""))
-LOCAL_STT_TIMEOUT = float(os.environ.get("LOCAL_STT_TIMEOUT", "8"))     # คอมไม่ตอบภายในกี่วินาที → ใช้ตัวถัดไป
+LOCAL_STT_TIMEOUT = float(os.environ.get("LOCAL_STT_TIMEOUT", "15"))     # คอมไม่ตอบภายในกี่วินาที → ใช้ตัวถัดไป
 LOCAL_STT_PAUSE = int(os.environ.get("LOCAL_STT_PAUSE", "60"))          # คอมปิด/ต่อไม่ได้ → ข้ามกี่วินาทีก่อนลองใหม่
 WAKE_WORDS = [w.strip() for w in os.environ.get("WAKE_WORDS", "เฮ้จาร์วิส,เฮ้ยจาร์วิส,โอเคจาร์วิส,heyjarvis,okjarvis,จาร์วิส,จาวิส,จาร์วิช,จาวิช,จาร์วิซ,จาวิซ,จาร์วิด,จาวิด,ชาร์วิส,jarvis,jarvi,เฮ้ยเอไอ,เฮ้ยai,เฮ้เอไอ,เฮ้ai,เฮเอไอ,เห้ยเอไอ,เห้ยai,เฮย์เอไอ,เฮยเอไอ,heyai,heyเอไอ,hiai,โอเคเอไอ,okai,สวัสดีเอไอ,หวัดดีเอไอ,เฮ้ยผู้ช่วย,สวัสดีผู้ช่วย,หวัดดีผู้ช่วย,เฮ้ผู้ช่วย,โอเคผู้ช่วย,โอเครผู้ช่วย,okผู้ช่วย,ผู้ช่วย,ผู้ช้วย,ผู่ช่วย,ผู้ชวย,ผู้ข่วย").split(",") if w.strip()]
 WAKE_MIN_DB = float(os.environ.get("WAKE_MIN_DB", "-35"))
