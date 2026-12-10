@@ -496,7 +496,10 @@ class SettingsActivity : PageActivity() {
         render()
         val err = j.optString("error")
         val msg = j.optString("summary") + (if (err.isNotBlank() && !j.optBoolean("pc")) "\n\n⚠️ $err" else "") +
-            (if (j.optBoolean("ollama")) "\n\nคอมปิดอยู่ → สลับไปใช้ NanoGPT ให้เอง (ทั้งสมองและถอดเสียง)" else "")
+            (if (j.optBoolean("ollama")) "\n\nคอมปิดอยู่ → สลับไปใช้ NanoGPT ให้เอง (ทั้งสมองและถอดเสียง)" else "") +
+            (if (j.optBoolean("pc") && !j.optBoolean("whisper") && listOf("GROQ_API_KEY", "CLOUD_API_KEY", "CF_API_TOKEN").all { env[it].isNullOrBlank() })
+                "\n\n⚠️ Whisper บนคอมยังไม่ตอบ (ครั้งแรกโหลดโมเดลนาน) และไม่มีคีย์สำรอง → สั่งด้วยเสียงจะใช้ไม่ได้จนกว่า Whisper เปิด " +
+                "(ผู้ช่วยจะลอง Whisper ที่คอมเครื่องนี้เอง) · ใส่คีย์ Groq ฟรี (console.groq.com) ไว้สำรองได้" else "")
         if (j.optBoolean("ollama") && j.optBoolean("need_cloud_key")) {
             askNanoFallback(msg)
         } else {

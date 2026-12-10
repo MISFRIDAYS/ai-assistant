@@ -770,6 +770,25 @@ def push_to_talk():
     PTT.set()
 
 
+_STT_WARN = [0.0]
+
+
+def _tell_stt_error(e, every=120):
+    """ถอดเสียงไม่ได้ → บอกผู้ใช้บนแผงผู้ช่วย (ไม่ให้ "เรียกแล้วเงียบ") ไม่ถี่กว่าทุก 2 นาที"""
+    now = time.time()
+    if now - _STT_WARN[0] < every:
+        return False
+    _STT_WARN[0] = now
+    msg = "🎙️ ได้ยินแต่ถอดเสียงไม่ได้: " + str(e)[:160]
+    if not any(voice._READY[k]() for k in ("gemini", "groq", "cloudflare", "nano")):
+        msg += "\nเช็คว่าเปิด Whisper บนคอมอยู่ หรือใส่คีย์ Groq (ฟรี) เป็นตัวสำรอง"
+    try:
+        ui.done(msg)
+    except Exception:  # noqa: BLE001
+        pass
+    return True
+
+
 def wake_loop(ctx):
     global MIC
     log("👂 รอคำปลุก:", ", ".join(config.WAKE_WORDS))
@@ -917,6 +936,7 @@ def wake_loop(ctx):
             log("👂 กลับไปรอคำปลุก")
         except voice.VoiceError as e:
             log("⚠️", e)
+            _tell_stt_error(e)
             time.sleep(3)
         except Exception as e:  # noqa: BLE001
             import traceback

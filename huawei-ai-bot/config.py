@@ -269,6 +269,26 @@ NANO_STT_URL = os.environ.get("NANO_STT_URL", "https://api.nano-gpt.com/api/v1/a
 # Whisper บนคอมที่บ้าน (การ์ดจอ) — ฟรี ไม่จำกัด · ใส่ได้หลายที่ คั่นด้วย , (Tailscale ก่อน แล้ว Wi-Fi บ้าน)
 #   เช่น http://100.101.102.103:8765,http://192.168.1.50:8765  (ตั้งด้วย bash set_whisper.sh)
 LOCAL_STT_URL = os.environ.get("LOCAL_STT_URL", "").strip()
+
+
+def _guess_stt(*urls):
+    """ยังไม่ได้ตั้ง Whisper แต่รู้ที่อยู่คอมแล้ว (Ollama/เซิร์ฟเวอร์คอม) → ลอง Whisper ที่เครื่องเดียวกัน พอร์ต 8765
+    (ตอนกด "เชื่อมคอม" Whisper อาจยังโหลดโมเดลอยู่เลยไม่ถูกตั้ง) · ไม่ใช้กับ Ollama Cloud/https"""
+    from urllib.parse import urlsplit
+    for url in urls:
+        url = (url or "").split(",")[0].strip()
+        if not url:
+            continue
+        u = urlsplit(url if "//" in url else "http://" + url)
+        host = u.hostname or ""
+        if not host or u.scheme == "https" or host.endswith("ollama.com"):
+            continue
+        return f"http://{f'[{host}]' if ':' in host else host}:8765"
+    return ""
+
+
+if not LOCAL_STT_URL and os.environ.get("LOCAL_STT_GUESS", "1") != "0":
+    LOCAL_STT_URL = _guess_stt(os.environ.get("OLLAMA_URL", ""), os.environ.get("PC_SERVER_URL", ""))
 LOCAL_STT_TIMEOUT = float(os.environ.get("LOCAL_STT_TIMEOUT", "8"))     # คอมไม่ตอบภายในกี่วินาที → ใช้ตัวถัดไป
 LOCAL_STT_PAUSE = int(os.environ.get("LOCAL_STT_PAUSE", "60"))          # คอมปิด/ต่อไม่ได้ → ข้ามกี่วินาทีก่อนลองใหม่
 WAKE_WORDS = [w.strip() for w in os.environ.get("WAKE_WORDS", "เฮ้จาร์วิส,เฮ้ยจาร์วิส,โอเคจาร์วิส,heyjarvis,okjarvis,จาร์วิส,จาวิส,จาร์วิช,จาวิช,จาร์วิซ,จาวิซ,จาร์วิด,จาวิด,ชาร์วิส,jarvis,jarvi,เฮ้ยเอไอ,เฮ้ยai,เฮ้เอไอ,เฮ้ai,เฮเอไอ,เห้ยเอไอ,เห้ยai,เฮย์เอไอ,เฮยเอไอ,heyai,heyเอไอ,hiai,โอเคเอไอ,okai,สวัสดีเอไอ,หวัดดีเอไอ,เฮ้ยผู้ช่วย,สวัสดีผู้ช่วย,หวัดดีผู้ช่วย,เฮ้ผู้ช่วย,โอเคผู้ช่วย,โอเครผู้ช่วย,okผู้ช่วย,ผู้ช่วย,ผู้ช้วย,ผู่ช่วย,ผู้ชวย,ผู้ข่วย").split(",") if w.strip()]

@@ -114,6 +114,56 @@ class TestConfigDefaults(unittest.TestCase):
         self.assertEqual((c.LLM_PROVIDER, c.LLM_FALLBACK), ("cloud", "none"))
 
 
+class TestGuessWhisper(unittest.TestCase):
+    """เชื่อมคอมตอน Whisper ยังไม่พร้อม → LOCAL_STT_URL ว่าง → ต้องเดาจากที่อยู่คอมเอง (ไม่งั้นสั่งเสียงเงียบ)"""
+    KEYS = ("OLLAMA_URL", "PC_SERVER_URL", "LOCAL_STT_URL", "LOCAL_STT_GUESS", "GROQ_API_KEY",
+            "CLOUD_API_KEY", "CF_API_TOKEN", "CF_ACCOUNT_ID", "GEMINI_API_KEY", "STT_PROVIDER")
+
+    def tearDown(self):
+        importlib.reload(config)
+
+    def _load(self, **env):
+        base = {k: v for k, v in os.environ.items() if k not in self.KEYS}
+        with mock.patch.dict(os.environ, {**base, **env}, clear=True):
+            return importlib.reload(config)
+
+    def test_from_ollama_host(self):
+        c = self._load(OLLAMA_URL="http://192.168.1.5:11434")
+        self.assertEqual(c.LOCAL_STT_URL, "http://192.168.1.5:8765")
+        import voice
+        self.assertTrue(voice.stt_available())
+
+    def test_from_pc_server_first_host(self):
+        c = self._load(PC_SERVER_URL="http://100.64.1.2:8766,http://192.168.1.50:8766")
+        self.assertEqual(c.LOCAL_STT_URL, "http://100.64.1.2:8765")
+
+    def test_not_for_ollama_cloud(self):
+        c = self._load(OLLAMA_URL="https://ollama.com")
+        self.assertEqual(c.LOCAL_STT_URL, "")
+
+    def test_explicit_and_opt_out(self):
+        self.assertEqual(self._load(OLLAMA_URL="http://1.2.3.4:11434", LOCAL_STT_URL="http://9.9.9.9:8765").LOCAL_STT_URL,
+                         "http://9.9.9.9:8765")
+        self.assertEqual(self._load(OLLAMA_URL="http://1.2.3.4:11434", LOCAL_STT_GUESS="0").LOCAL_STT_URL, "")
+
+
+class TestSttErrorIsSpoken(unittest.TestCase):
+    """ถอดเสียงล้มเหลว → ขึ้นเหตุผลบนแผงผู้ช่วย (จำกัดความถี่) แทนการเงียบ"""
+
+    def test_tells_once_per_window(self):
+        import voice
+        import voice_chat
+        voice_chat._STT_WARN[0] = 0.0
+        with mock.patch.object(voice_chat.ui, "done") as done, \
+                mock.patch.dict(voice._READY, {k: (lambda: False) for k in ("gemini", "groq", "cloudflare", "nano")}):
+            self.assertTrue(voice_chat._tell_stt_error(voice.VoiceError("Whisper บนคอม: ต่อไม่ได้")))
+            self.assertFalse(voice_chat._tell_stt_error(voice.VoiceError("อีกครั้ง")))
+        done.assert_called_once()
+        msg = done.call_args[0][0]
+        self.assertIn("Whisper บนคอม", msg)
+        self.assertIn("Groq", msg)
+
+
 class TestPcOffSwitchesToNano(unittest.TestCase):
     """คอมปิด → สมองสลับไป NanoGPT (cloud) และถอดเสียงลองคอมก่อน แล้วค่อย NanoGPT"""
 

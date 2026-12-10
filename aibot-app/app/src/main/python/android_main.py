@@ -336,7 +336,18 @@ def voice_alive():
 def start_voice():
     c = _cfg()
     import voice as _v
-    if not _v.stt_available() or os.environ.get("VOICE_AUTOSTART", "1") == "0" or not Bridge.micAllowed():
+    if not _v.stt_available():
+        if "no-stt" not in _once:                      # ไม่เงียบเฉยๆ: บอกครั้งเดียวว่าทำไมสั่งเสียงไม่ได้
+            _once.add("no-stt")
+            msg = ("🎙️ สั่งด้วยเสียงยังใช้ไม่ได้: ไม่มีตัวถอดเสียง — เปิด Whisper บนคอม (เปิดWhisper.bat) "
+                   "แล้วกด \"เชื่อมคอม\" ใหม่ หรือใส่คีย์ Groq (ฟรี) / NanoGPT ในตั้งค่า")
+            try:
+                notify_all(msg)
+                Bridge.postNotif(46, "🎙️ JARVIS", msg)
+            except Exception:  # noqa: BLE001
+                pass
+        return False
+    if os.environ.get("VOICE_AUTOSTART", "1") == "0" or not Bridge.micAllowed():
         return False
 
     def run():
