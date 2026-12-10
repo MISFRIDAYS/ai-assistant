@@ -104,6 +104,13 @@ Step 5 "ดาวน์โหลดโมเดล $Model (ประมาณ 6.
 & $exe pull $Model
 if ($LASTEXITCODE -ne 0) { Fail "ดาวน์โหลดโมเดลไม่สำเร็จ — เช็คอินเทอร์เน็ตแล้วรันสคริปต์นี้ใหม่ (จะต่อจากเดิม)" }
 Ok "โหลดโมเดลเสร็จ"
+# ทางเลือก: Gemma 4 12B (~8GB) — ไว้เทียบกับ qwen3.5 ด้วย model_check.py แล้วเลือกตัวที่ตอบภาษาไทยเก่งกว่า
+$Alt = 'gemma4:12b'
+$a = Read-Host "  ดึง $Alt เพิ่มไว้เทียบด้วยไหม? (~8GB) [y/N]"
+if ($a -match '^[yY]') {
+  & $exe pull $Alt
+  if ($LASTEXITCODE -eq 0) { Ok "โหลด $Alt เสร็จ — เทียบได้ด้วย: python windows\model_check.py" } else { Warn "โหลด $Alt ไม่สำเร็จ (ข้ามได้)" }
+}
 
 # ---------------------------------------------------------------- 6) ทดสอบ
 Step 6 "ทดสอบให้โมเดลตอบ (ครั้งแรกจะช้ากว่าเพราะโหลดเข้าการ์ดจอ)"
@@ -178,4 +185,4 @@ Write-Host "  cd ~/huawei-ai-bot && bash set_ollama.sh $((@($tsip, $lan) -ne $nu
 Write-Host ""
 Write-Host "แนะนำ: ตั้ง 'จอง IP' (DHCP reservation) ให้คอมนี้ในเราเตอร์ เพื่อไม่ให้ IP Wi-Fi บ้านเปลี่ยน"
 Write-Host "Ollama และ Tailscale จะเปิดเองทุกครั้งที่เปิดคอม ไม่ต้องรันสคริปต์นี้ซ้ำ"
-Read-Host "กด Enter เพื่อปิด"
+if (-not $env:JARVIS_ALL) { Read-Host "กด Enter เพื่อปิด" }   # ติดตั้งทั้งหมด: ไม่ต้องหยุดรอ

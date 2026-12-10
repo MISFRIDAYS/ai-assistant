@@ -40,8 +40,17 @@ Step 2 "เลือกโมเดลถอดเสียง"
 Write-Host "  [1] Thonburian Whisper (large-v3 ฝึกภาษาไทยเพิ่ม — แม่นไทยที่สุด) <- แนะนำ"
 Write-Host "  [2] Whisper large-v3 ต้นฉบับ (ตัวเดียวกับ Groq)"
 Write-Host "  [3] Whisper large-v3-turbo (เร็วสุด กินการ์ดจอน้อย แม่นน้อยกว่าเล็กน้อย)"
+Write-Host "  [4] Typhoon Whisper turbo (ทีม Typhoon/SCB10X — ไทยแม่น + เร็ว ~1.6GB)"
+Write-Host "  [5] Typhoon Whisper large-v3 (ทีม Typhoon/SCB10X — ตัวใหญ่)"
+Write-Host "  ไม่แน่ใจ? เลือก [1] ก่อน แล้วเทียบด้วยเสียงตัวเองภายหลัง: python windows\stt_check.py" -ForegroundColor DarkGray
 $c = Read-Host "  เลือก [1]"
-$Model = switch ($c) { '2' { 'openai/whisper-large-v3' } '3' { 'openai/whisper-large-v3-turbo' } default { 'biodatlab/whisper-th-large-v3-combined' } }
+$Model = switch ($c) {
+  '2' { 'openai/whisper-large-v3' }
+  '3' { 'openai/whisper-large-v3-turbo' }
+  '4' { 'typhoon-ai/typhoon-whisper-turbo' }
+  '5' { 'typhoon-ai/typhoon-whisper-large-v3' }
+  default { 'biodatlab/whisper-th-large-v3-combined' }
+}
 [Environment]::SetEnvironmentVariable('WHISPER_MODEL', $Model, 'User')
 [Environment]::SetEnvironmentVariable('WHISPER_PORT', "$Port", 'User')
 $env:WHISPER_MODEL = $Model; $env:WHISPER_PORT = "$Port"
@@ -147,4 +156,4 @@ Write-Host "ถ้ายังใช้ผ่าน Termux: cd ~/huawei-ai-bot &
 Write-Host ""
 Write-Host "Whisper จะเปิดเองทุกครั้งที่เข้าสู่ระบบ Windows ไม่ต้องรันสคริปต์นี้ซ้ำ"
 Write-Host "เปลี่ยนโมเดล: รันสคริปต์นี้ใหม่แล้วเลือกเบอร์อื่น"
-Read-Host "กด Enter เพื่อปิด"
+if (-not $env:JARVIS_ALL) { Read-Host "กด Enter เพื่อปิด" }   # ติดตั้งทั้งหมด: ไม่ต้องหยุดรอ

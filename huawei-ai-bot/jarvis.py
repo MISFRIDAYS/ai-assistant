@@ -156,11 +156,58 @@ def greeting(data=None, hour=None):
     return " ".join(parts)
 
 
+def _brain_check(timeout):
+    """สมอง AI: (ชื่อที่โชว์, True/False/None) · None = คลาวด์ (ไม่ต้องเช็ก)"""
+    prov = config.LLM_PROVIDER
+    if prov == "ollama" and config.OLLAMA_URL:
+        import ollama_client
+        try:
+            ok, _ = ollama_client.ping(timeout=timeout)
+        except Exception:  # noqa: BLE001
+            ok = False
+        if ok:
+            return f"OLLAMA {config.OLLAMA_MODEL}", True
+        fb = config.LLM_FALLBACK
+        return (f"OLLAMA ✗ → {'NANOGPT' if fb == 'cloud' else fb.upper()}", False) if fb and fb != "none" \
+            else ("OLLAMA", False)
+    return ("NANOGPT" if prov == "cloud" else prov.upper()), None
+
+
+def _voice_check(timeout):
+    """ถอดเสียงบนคอม (Whisper): True/False · ไม่ได้ตั้ง → None"""
+    if not config.LOCAL_STT_URL:
+        return None
+    import requests
+    for u in [x.strip().rstrip("/") for x in config.LOCAL_STT_URL.split(",") if x.strip()]:
+        try:
+            if requests.get(u + "/health", timeout=timeout).status_code == 200:
+                return True
+        except requests.RequestException:
+            continue
+    return False
+
+
 def boot_status(timeout=2.5):
-    """สถานะสำหรับฉากบูต (โชว์ ✓/✗): เสียง · คอม"""
+    """สถานะสำหรับฉากบูต (โชว์ ✓/✗): สมอง (Ollama) · เสียง (Whisper) · คอม (JARVIS) — เช็กพร้อมกัน"""
     import pc_tools
-    pc = pc_tools.online(timeout) if pc_tools.enabled() else None
-    return {"pc": pc, "persona": config.PERSONA, "name": config.BOT_NAME}
+    res = {"pc": None, "brain": None, "brain_name": config.LLM_PROVIDER.upper(), "voice": None}
+
+    def pc():
+        res["pc"] = pc_tools.online(timeout) if pc_tools.enabled() else None
+
+    def brain():
+        res["brain_name"], res["brain"] = _brain_check(timeout)
+
+    def voice():
+        res["voice"] = _voice_check(timeout)
+
+    ts = [threading.Thread(target=f, daemon=True) for f in (pc, brain, voice)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(timeout + 0.5)
+    res.update(persona=config.PERSONA, name=config.BOT_NAME)
+    return res
 
 
 _last = [0.0]

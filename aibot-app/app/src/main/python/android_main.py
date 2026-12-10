@@ -631,6 +631,27 @@ def boot_status():
         return json.dumps({"pc": None, "persona": "jarvis", "name": ""})
 
 
+def pc_autoconfig(url="", token=""):
+    """ปุ่ม 🖥️ เชื่อมคอม: ถามคอมว่ามี Ollama / Whisper ไหม → JSON {"env": ค่าที่ควรตั้ง, "summary": "🧠 … ✓ · …"}
+    url/token = ค่าที่เพิ่งพิมพ์ในฟอร์ม (ยังไม่ได้เริ่มผู้ช่วยใหม่ → config ยังเป็นค่าเก่า)"""
+    import json
+    setup()
+    try:
+        import config
+        import pc_tools
+        old = (config.PC_SERVER_URL, config.PC_TOKEN)
+        if url:
+            config.PC_SERVER_URL, config.PC_TOKEN = str(url), str(token or "")
+        try:
+            return json.dumps(pc_tools.discover(), ensure_ascii=False)
+        finally:
+            config.PC_SERVER_URL, config.PC_TOKEN = old
+    except Exception as e:  # noqa: BLE001
+        log("pc_autoconfig:\n" + traceback.format_exc()[-800:])
+        return json.dumps({"pc": False, "env": {}, "error": str(e)[:200], "summary": "🖥️ สั่งคอม ✗"},
+                          ensure_ascii=False)
+
+
 def boot_greeting(speak=True):
     """ข้อความทักทายตอนเปิดแอป · speak=True → พูดออกเสียง (ไม่บ่อยกว่า BOOT_GREET_MIN นาที) คืน "" ถ้ายังไม่ถึงเวลา"""
     setup()

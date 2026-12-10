@@ -453,12 +453,51 @@ class SettingsActivity : PageActivity() {
                 hint = "http://100.x.x.x:8766,http://192.168.1.50:8766"),
             Popups.Field("PC_TOKEN", "รหัส (ดูในหน้าต่าง JARVIS บนคอม)", env["PC_TOKEN"] ?: "", secret = true))
         Popups.form(this, "🖥️", "เชื่อมคอมพิวเตอร์",
-            "รัน windows/ติดตั้งJARVIS.bat บนคอมก่อน แล้วสั่งได้เลย เช่น \"เปิด chrome บนคอม\" \"ล็อกคอม\" \"เสียงคอม 30\"",
+            "รัน windows/ติดตั้งทั้งหมด.bat บนคอมก่อน (Ollama + Whisper + JARVIS) แอปจะหาสมอง AI กับตัวถอดเสียงบนคอมแล้วตั้งค่าให้เอง",
             fs, onCancel = { }) { vals ->
             val u = vals["PC_SERVER_URL"]?.trim().orEmpty()
-            put("PC_SERVER_URL", u); put("PC_TOKEN", vals["PC_TOKEN"]?.trim())
+            val tok = vals["PC_TOKEN"]?.trim().orEmpty()
+            put("PC_SERVER_URL", u); put("PC_TOKEN", tok)
             render()
-            Popups.snack(this, if (u.isBlank()) "ยกเลิกการเชื่อมคอมแล้ว" else "✅ เชื่อมคอมแล้ว (มีผลหลังเริ่มผู้ช่วยใหม่)")
+            if (u.isBlank()) { Popups.snack(this, "ยกเลิกการเชื่อมคอมแล้ว"); return@form }
+            Popups.snack(this, "🔎 กำลังหา Ollama + Whisper บนคอม…")
+            Thread {
+                val j = try {
+                    JSONObject(App.py(this).getModule("android_main").callAttr("pc_autoconfig", u, tok).toString())
+                } catch (e: Throwable) { JSONObject().put("summary", "🖥️ สั่งคอม ✗").put("error", e.message ?: "") }
+                runOnUiThread { applyPcConfig(j) }
+            }.start()
+        }
+    }
+
+    /** ผลจาก pc_autoconfig → เขียนค่าเวิร์กสเตชันลง .env (สมอง=Ollama · เสียง=Whisper · คอมปิด=NanoGPT) */
+    private fun applyPcConfig(j: JSONObject) {
+        if (isFinishing) return
+        val e = j.optJSONObject("env")
+        e?.keys()?.forEach { k -> put(k, e.optString(k)) }
+        render()
+        val err = j.optString("error")
+        val msg = j.optString("summary") + (if (err.isNotBlank() && !j.optBoolean("pc")) "\n\n⚠️ $err" else "") +
+            (if (j.optBoolean("ollama")) "\n\nคอมปิดอยู่ → สลับไปใช้ NanoGPT ให้เอง (ทั้งสมองและถอดเสียง)" else "")
+        if (j.optBoolean("ollama") && j.optBoolean("need_cloud_key")) {
+            askNanoFallback(msg)
+        } else {
+            Popups.info(this, "🖥️", "เชื่อมคอมแล้ว", msg + "\n\n(มีผลหลังเริ่มผู้ช่วยใหม่ — ออกจากหน้านี้ได้เลย)")
+        }
+    }
+
+    /** ยังไม่มีคีย์คลาวด์ → ขอคีย์ NanoGPT ไว้ใช้ตอนคอมปิด (ข้ามได้ → ใช้ตัวสำรองเดิม) */
+    private fun askNanoFallback(summary: String) {
+        val fs = listOf(Popups.Field("CLOUD_API_KEY", "คีย์ NanoGPT (sk-nano-…) — nano-gpt.com/api", "", secret = true))
+        Popups.form(this, "☁️", "ตัวสำรองตอนคอมปิด", summary + "\n\nใส่คีย์ NanoGPT ไว้ใช้ตอนคอมปิด (เว้นว่าง = ข้าม)", fs,
+            onCancel = { }) { vals ->
+            val k = vals["CLOUD_API_KEY"]?.trim().orEmpty()
+            if (k.isBlank()) return@form
+            put("CLOUD_API_KEY", k)
+            put("CLOUD_BASE_URL", "https://nano-gpt.com/api/v1")
+            put("LLM_FALLBACK", "cloud")
+            render()
+            Popups.snack(this, "✅ คอมปิด → ใช้ NanoGPT แทน")
         }
     }
 

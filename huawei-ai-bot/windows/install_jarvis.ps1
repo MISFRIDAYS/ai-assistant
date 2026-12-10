@@ -119,4 +119,4 @@ Write-Host "แล้วลองพูด: 'เปิด chrome บนคอม
 Write-Host "หน้า HUD: เปิดเบราว์เซอร์ที่ http://localhost:$Port (หรือที่อยู่ข้างบนจากมือถือ)"
 Write-Host "(มือถือกับคอมต้องต่อ Wi-Fi วงเดียวกัน หรือเปิด Tailscale ทั้งสองเครื่อง)"
 Start-Process "http://localhost:$Port/#$Token"
-Read-Host "กด Enter เพื่อปิด"
+if (-not $env:JARVIS_ALL) { Read-Host "กด Enter เพื่อปิด" }   # ติดตั้งทั้งหมด: ไม่ต้องหยุดรอ

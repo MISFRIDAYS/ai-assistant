@@ -139,6 +139,35 @@ class TestJarvisLogic(unittest.TestCase):
             self.assertGreaterEqual(len(t1), 8)
 
 
+@unittest.skipUnless(HAVE_SERVER, "ไม่มี windows/jarvis_server.py (เช่น ตอนรันในแอปมือถือ)")
+class TestServices(unittest.TestCase):
+    """/api/services: บอกมือถือว่ามี Ollama + Whisper บนคอมนี้ไหม (ไว้ตั้งค่าเองครั้งเดียว)"""
+
+    def test_both_up(self):
+        from unittest import mock
+        import jarvis_server as js
+
+        def fake(url, timeout=2.5):
+            if url.endswith("/api/tags"):
+                return {"models": [{"name": "qwen3.5:9b"}, {"name": "gemma4:12b"}]}
+            return {"ok": False, "model": "typhoon-ai/typhoon-whisper-turbo"}      # ยังโหลดโมเดลอยู่
+        with mock.patch.object(js, "_get_json", side_effect=fake):
+            s = js.services()
+        self.assertEqual(s["ollama"], {"ok": True, "port": 11434, "models": ["qwen3.5:9b", "gemma4:12b"]})
+        self.assertTrue(s["whisper"]["ok"])
+        self.assertFalse(s["whisper"]["ready"])
+        self.assertEqual(s["whisper"]["port"], 8765)
+
+    def test_both_down(self):
+        from unittest import mock
+        import jarvis_server as js
+        with mock.patch.object(js, "_get_json", side_effect=OSError("refused")):
+            s = js.services()
+        self.assertFalse(s["ollama"]["ok"])
+        self.assertFalse(s["whisper"]["ok"])
+        self.assertIn("refused", s["ollama"]["error"])
+
+
 @unittest.skipUnless(HAVE and HAVE_SERVER, "ต้องมี fastapi + httpx + psutil")
 class TestJarvisHttp(unittest.TestCase):
     def setUp(self):
@@ -153,6 +182,14 @@ class TestJarvisHttp(unittest.TestCase):
 
     def tearDown(self):
         self.js.ops = self._old
+
+    def test_services_endpoint(self):
+        from unittest import mock
+        self.assertEqual(self.c.get("/api/services").status_code, 401)
+        with mock.patch.object(self.js, "_get_json", side_effect=OSError("x")):
+            r = self.c.get("/api/services", headers=self.h)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(set(r.json()), {"ollama", "whisper"})
 
     def test_auth(self):
         self.assertEqual(self.c.get("/health").status_code, 200)

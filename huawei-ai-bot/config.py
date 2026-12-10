@@ -31,8 +31,13 @@ def _bool(name, default="0"):
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-sonnet-4-6")      # ฉลาด; เร็ว+ถูก: claude-haiku-4-5
-LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "claude").strip().lower()    # claude | gemini | groq | ollama | cloud
-LLM_FALLBACK = os.environ.get("LLM_FALLBACK", "groq").strip().lower()      # groq | gemini | none
+# เวิร์กสเตชัน (ตั้ง OLLAMA_URL แล้ว) → สมองหลักคือ Ollama บนคอม · คอมปิด → NanoGPT (ถ้ามีคีย์ cloud) ไม่งั้น Groq
+_HAS_PC_BRAIN = bool(os.environ.get("OLLAMA_URL", "").strip())
+_HAS_CLOUD = bool(os.environ.get("CLOUD_API_KEY", "").strip().strip("\"'").strip())
+LLM_PROVIDER = (os.environ.get("LLM_PROVIDER", "").strip().lower()
+                or ("ollama" if _HAS_PC_BRAIN else "claude"))               # claude | gemini | groq | ollama | cloud
+LLM_FALLBACK = (os.environ.get("LLM_FALLBACK", "").strip().lower()
+                or ("cloud" if _HAS_PC_BRAIN and _HAS_CLOUD else "groq"))  # cloud | groq | gemini | none
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 # Ollama บนคอมที่บ้าน (ฟรี ไม่จำกัด) — ตั้งด้วย bash set_ollama.sh
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "").strip()                 # เช่น http://192.168.1.50:11434

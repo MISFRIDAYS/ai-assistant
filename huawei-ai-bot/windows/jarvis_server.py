@@ -424,6 +424,34 @@ def ollama_command(text):
     return None
 
 
+# ---------------------------------------------------------------- บริการอื่นบนคอม (ให้มือถือตั้งค่าเองครั้งเดียว)
+OLLAMA_PORT = int(os.environ.get("OLLAMA_PORT", "11434"))
+WHISPER_PORT = int(os.environ.get("WHISPER_PORT", "8765"))
+
+
+def _get_json(url, timeout=2.5):
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return json.loads(r.read().decode() or "{}")
+
+
+def services():
+    """ตรวจ Ollama + Whisper บนเครื่องนี้ → {"ollama": {...}, "whisper": {...}} (ไม่ตอบ = ok False)"""
+    out = {"ollama": {"ok": False, "port": OLLAMA_PORT, "models": []},
+           "whisper": {"ok": False, "port": WHISPER_PORT, "model": ""}}
+    try:
+        tags = _get_json(f"http://127.0.0.1:{OLLAMA_PORT}/api/tags")
+        out["ollama"].update(ok=True, models=[m.get("name", "") for m in tags.get("models", []) if m.get("name")])
+    except Exception as e:  # noqa: BLE001
+        out["ollama"]["error"] = str(e)[:120]
+    try:
+        h = _get_json(f"http://127.0.0.1:{WHISPER_PORT}/health")
+        # ok False = เซิร์ฟเวอร์เปิดแล้วแต่ยังโหลดโมเดลอยู่ → ยังนับว่า "มี" (ใช้ได้ในอีกไม่กี่วินาที)
+        out["whisper"].update(ok=True, ready=bool(h.get("ok")), model=h.get("model", ""))
+    except Exception as e:  # noqa: BLE001
+        out["whisper"]["error"] = str(e)[:120]
+    return out
+
+
 # ---------------------------------------------------------------- เว็บเซิร์ฟเวอร์
 
 def make_app(token=None):
@@ -462,6 +490,10 @@ def make_app(token=None):
     @app.get("/api/status")
     def api_status():
         return status()
+
+    @app.get("/api/services")
+    def api_services():
+        return services()
 
     @app.post("/api/open_app")
     async def api_open_app(request: Request):

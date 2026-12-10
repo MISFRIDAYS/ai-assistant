@@ -159,24 +159,29 @@ object BootHud {
             lines.addView(this); animate().alpha(1f).setDuration(220).start()
         }
 
-        // ถามสถานะคอมจาก Python ไปพร้อมกัน (ไม่ให้ฉากบูตค้าง: รอไม่เกิน ~2.6 วินาที)
-        var pc: String? = null
+        // ถามสถานะ สมอง (Ollama) · เสียง (Whisper) · คอม (JARVIS) จาก Python ไปพร้อมกัน (รอไม่เกิน ~2.6 วินาที)
+        var st: List<Pair<String, String>>? = null
         Thread {
-            pc = try {
+            fun mark(j: JSONObject, k: String) = if (j.isNull(k)) "—" else if (j.optBoolean(k)) "✓" else "✗"
+            st = try {
                 val j = JSONObject(App.py(c).getModule("android_main").callAttr("boot_status").toString())
-                if (j.isNull("pc")) "—" else if (j.optBoolean("pc")) "✓" else "✗"
-            } catch (_: Throwable) { "—" }
+                listOf("› BRAIN · ${j.optString("brain_name", "AI")}" to mark(j, "brain"),
+                       "› VOICE · WHISPER" to mark(j, "voice"),
+                       "› PC LINK" to mark(j, "pc"))
+            } catch (_: Throwable) { listOf("› PC LINK" to "—") }
         }.start()
 
-        val steps = listOf("› INITIALIZING CORE ……… ✓", "› VOICE MODULE ……… ✓", "› NEURAL LINK ……… ✓")
+        val steps = listOf("› INITIALIZING CORE ……… ✓", "› NEURAL NET ……… ✓")
         steps.forEachIndexed { i, s -> main.postDelayed({ line(s) }, 450L + i * 330L) }
         val pcAt = 450L + steps.size * 330L
         var waited = 0L
         lateinit var pcStep: Runnable
         pcStep = Runnable {
-            val v = pc
+            val v = st
             if (v == null && waited < 1600) { waited += 200; main.postDelayed(pcStep, 200); return@Runnable }
-            line("› PC LINK ……… ${v ?: "✗"}", if (v == "✗") 0xFFFBBF24.toInt() else Hud.TEXT)
+            (v ?: listOf("› PC LINK" to "✗")).forEach { (name, m) ->
+                line("$name ……… $m", if (m == "✗") 0xFFFBBF24.toInt() else Hud.TEXT)
+            }
             main.postDelayed({
                 line("SYSTEMS ONLINE", Hud.CYAN).apply { textSize = 15f; letterSpacing = 0.25f; setShadowLayer(14f, 0f, 0f, Hud.CYAN) }
                 reactor.state = "idle"

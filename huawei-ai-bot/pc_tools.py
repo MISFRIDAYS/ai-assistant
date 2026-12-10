@@ -110,6 +110,74 @@ def status_text(d):
     return s
 
 
+# ---------------------------------------------------------------- ตั้งค่าเวิร์กสเตชันครั้งเดียว
+OLLAMA_PORT = 11434
+WHISPER_PORT = 8765
+PREFERRED_MODELS = ("qwen3.5:9b", "gemma4:12b")     # ทดสอบแล้วเรียกเครื่องมือเก่ง + ใส่คู่ Whisper ใน 16GB ได้
+
+
+def _with_port(url, port):
+    """http://100.1.2.3:8766 → http://100.1.2.3:{port} (คงโปรโตคอล + โฮสต์เดิม)"""
+    from urllib.parse import urlsplit
+    u = urlsplit(url if "//" in url else "http://" + url)
+    host = u.hostname or ""
+    if ":" in host:                                   # IPv6
+        host = f"[{host}]"
+    return f"{u.scheme or 'http'}://{host}:{port}"
+
+
+def pick_model(models, current=""):
+    """โมเดลบนคอมที่ควรใช้: ตัวที่ตั้งไว้แล้ว (ถ้ามีบนคอม) → qwen3.5:9b → gemma4:12b → ตัวแรกที่ไม่ใช่ embedding"""
+    names = [m for m in models if m]
+    if not names:
+        return ""
+    if current and current in names:
+        return current
+    for want in PREFERRED_MODELS:
+        if want in names:
+            return want
+    chat = [m for m in names if "embed" not in m.lower()]
+    return (chat or names)[0]
+
+
+def discover(timeout=5):
+    """ถามคอมว่ามี Ollama / Whisper ไหม → ค่า .env ที่ควรตั้ง (ใช้ที่อยู่เดียวกับ PC_SERVER_URL ทุกที่)
+
+    คืน {"pc": bool, "ollama": bool, "whisper": bool, "model": str, "env": {...}, "need_cloud_key": bool,
+         "summary": "🧠 … · 🎤 … · 🖥️ …"}  ไม่โยน error"""
+    out = {"pc": False, "ollama": False, "whisper": False, "model": "", "env": {},
+           "need_cloud_key": not config.CLOUD_API_KEY, "error": ""}
+    try:
+        svc = call("GET", "/api/services", timeout=timeout)
+        out["pc"] = True
+    except PcError as e:
+        out["error"] = str(e)
+        svc = {}
+    us = urls()
+    o = svc.get("ollama") or {}
+    if o.get("ok"):
+        port = int(o.get("port") or OLLAMA_PORT)
+        out["ollama"] = True
+        out["model"] = pick_model(o.get("models") or [], config.OLLAMA_MODEL)
+        out["env"].update(OLLAMA_URL=",".join(_with_port(u, port) for u in us), LLM_PROVIDER="ollama")
+        if out["model"]:
+            out["env"]["OLLAMA_MODEL"] = out["model"]
+        if config.CLOUD_API_KEY:
+            out["env"]["LLM_FALLBACK"] = "cloud"           # คอมปิด → NanoGPT
+    w = svc.get("whisper") or {}
+    if w.get("ok"):
+        port = int(w.get("port") or WHISPER_PORT)
+        out["whisper"] = True
+        out["env"].update(LOCAL_STT_URL=",".join(_with_port(u, port) for u in us),
+                          STT_PROVIDER="auto")               # auto = คอมก่อน → คอมปิดใช้ NanoGPT/Groq
+    out["summary"] = " · ".join([
+        f"🧠 Ollama {out['model'] or ''} {'✓' if out['ollama'] else '✗'}".replace("  ", " "),
+        f"🎤 Whisper {'✓' if out['whisper'] else '✗'}",
+        f"🖥️ สั่งคอม {'✓' if out['pc'] else '✗'}",
+    ])
+    return out
+
+
 def pc_status(a, ctx):
     return status_text(call("GET", "/api/status"))
 
