@@ -155,7 +155,7 @@ class ActionReceiver : BroadcastReceiver() {
                 try {
                     val r = App.py(ctx).getModule("android_main").callAttr("tool", "record_stop", "").toString()
                     ChatLog.add("bot", r)
-                    Bridge.postNotif(42, "Hey AI", r)
+                    Bridge.postNotif(42, "JARVIS", r)
                 } catch (e: Throwable) { Bridge.log("record_stop: $e") }
             }.start()
             ASK -> {

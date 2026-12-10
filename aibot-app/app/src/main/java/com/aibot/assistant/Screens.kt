@@ -55,6 +55,18 @@ class SetupActivity : PageActivity() {
         render()
     }
 
+    /** แอปนี้ถูกตั้งเป็นผู้ช่วยหลัก (ASSIST) ของเครื่องแล้วหรือยัง */
+    private fun isDefaultAssistant(): Boolean = try {
+        (Settings.Secure.getString(contentResolver, "assistant") ?: "").startsWith("$packageName/")
+    } catch (_: Exception) { false }
+
+    /** เปิดหน้าตั้งค่าตัวแรกที่เครื่องนี้มี (แต่ละยี่ห้อมีเมนูไม่เหมือนกัน) */
+    private fun openFirst(vararg intents: Intent) {
+        for (i in intents) {
+            try { startActivity(i); return } catch (_: Exception) { }
+        }
+    }
+
     private fun item(ok: Boolean, emoji: String, title: String, desc: String, action: () -> Unit) {
         val card = Ui.card(this, 14, 20)
         if (!ok) card.background = Ui.round(Ui.SURFACE, Ui.dpf(this, 22f), Ui.P500, Ui.dp(this, 2))   // ข้อที่ยังไม่เปิด = เด่น
@@ -92,20 +104,20 @@ class SetupActivity : PageActivity() {
         val m = (Build.MANUFACTURER ?: "").lowercase()
         return when {
             "huawei" in m || "honor" in m ->
-                "Huawei: ตั้งค่า > แบตเตอรี่ > การเปิดแอป > Hey AI → ปิดจัดการอัตโนมัติ เปิดทั้ง 3 ข้อ"
+                "Huawei: ตั้งค่า > แบตเตอรี่ > การเปิดแอป > JARVIS → ปิดจัดการอัตโนมัติ เปิดทั้ง 3 ข้อ"
             "samsung" in m ->
-                "Samsung: ข้อมูลแอป Hey AI > แบตเตอรี่ > ไม่จำกัด · และ ตั้งค่า > การดูแลอุปกรณ์ > แบตเตอรี่ > " +
-                    "การจำกัดการใช้งานเบื้องหลัง > แอปที่ไม่หลับ > เพิ่ม Hey AI"
+                "Samsung: ข้อมูลแอป JARVIS > แบตเตอรี่ > ไม่จำกัด · และ ตั้งค่า > การดูแลอุปกรณ์ > แบตเตอรี่ > " +
+                    "การจำกัดการใช้งานเบื้องหลัง > แอปที่ไม่หลับ > เพิ่ม JARVIS"
             "xiaomi" in m || "redmi" in m || "poco" in m ->
-                "Xiaomi/Redmi: ข้อมูลแอป Hey AI > ประหยัดแบตเตอรี่ > ไม่จำกัด · เปิด 'เริ่มอัตโนมัติ' · " +
+                "Xiaomi/Redmi: ข้อมูลแอป JARVIS > ประหยัดแบตเตอรี่ > ไม่จำกัด · เปิด 'เริ่มอัตโนมัติ' · " +
                     "แล้วเปิดหน้าแอปล่าสุด กดค้างที่แอป → กดรูปกุญแจ (ล็อกไว้)"
             "vivo" in m || "iqoo" in m ->
-                "Vivo: ตั้งค่า > แบตเตอรี่ > การใช้พลังงานเบื้องหลังสูง > เปิด Hey AI · " +
-                    "และ ตั้งค่า > แอป > เริ่มอัตโนมัติ > เปิด Hey AI"
+                "Vivo: ตั้งค่า > แบตเตอรี่ > การใช้พลังงานเบื้องหลังสูง > เปิด JARVIS · " +
+                    "และ ตั้งค่า > แอป > เริ่มอัตโนมัติ > เปิด JARVIS"
             "oppo" in m || "realme" in m || "oneplus" in m ->
-                "Oppo/realme: ข้อมูลแอป Hey AI > การใช้แบตเตอรี่ > อนุญาตกิจกรรมเบื้องหลัง + อนุญาตเริ่มอัตโนมัติ · " +
+                "Oppo/realme: ข้อมูลแอป JARVIS > การใช้แบตเตอรี่ > อนุญาตกิจกรรมเบื้องหลัง + อนุญาตเริ่มอัตโนมัติ · " +
                     "แล้วล็อกแอปในหน้าแอปล่าสุด"
-            else -> "ตั้งค่า > แบตเตอรี่ (หรือข้อมูลแอป Hey AI > แบตเตอรี่) → ตั้งเป็น 'ไม่จำกัด' / ไม่ปรับให้เหมาะสม"
+            else -> "ตั้งค่า > แบตเตอรี่ (หรือข้อมูลแอป JARVIS > แบตเตอรี่) → ตั้งเป็น 'ไม่จำกัด' / ไม่ปรับให้เหมาะสม"
         }
     }
     private fun runtimeOk(vararg p: String) = p.all { checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
@@ -151,8 +163,8 @@ class SetupActivity : PageActivity() {
 
         section("จำเป็น")
         item(s.optBoolean("a11y"), "📱", "คุมหน้าจอ (Accessibility)",
-            "อ่านจอ แตะ พิมพ์ ปัดแทนคุณ — หน้าถัดไปเลื่อนลงล่างสุด → 'Hey AI — ควบคุมหน้าจอ' → เปิด\n(ห้ามเปิด ScreenReader)" +
-                (if (Build.VERSION.SDK_INT >= 33) "\nถ้าปุ่มเป็นสีเทา: ข้อมูลแอป Hey AI → ⋮ มุมขวาบน → อนุญาตการตั้งค่าที่ถูกจำกัด แล้วกลับมาเปิดใหม่" else "")) {
+            "อ่านจอ แตะ พิมพ์ ปัดแทนคุณ — หน้าถัดไปเลื่อนลงล่างสุด → 'JARVIS — ควบคุมหน้าจอ' → เปิด\n(ห้ามเปิด ScreenReader)" +
+                (if (Build.VERSION.SDK_INT >= 33) "\nถ้าปุ่มเป็นสีเทา: ข้อมูลแอป JARVIS → ⋮ มุมขวาบน → อนุญาตการตั้งค่าที่ถูกจำกัด แล้วกลับมาเปิดใหม่" else "")) {
             open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         if (!tester) item(s.optBoolean("notif"), "🔔", "อ่านและตอบแจ้งเตือน", "อ่าน LINE/IG/Messenger และตอบกลับจากแจ้งเตือนได้ทันที") {
@@ -173,9 +185,15 @@ class SetupActivity : PageActivity() {
         item(Settings.canDrawOverlays(this), "🫧", "ป๊อปอัปลอยเหนือแอปอื่น", "แสดงการ์ดผู้ช่วยตอนฟัง/ตอบ/ขออนุญาต ขณะใช้แอปอื่น") {
             open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri()))
         }
+        item(isDefaultAssistant(), "◈", "JARVIS เป็นผู้ช่วยหลักของเครื่อง",
+            "เรียก JARVIS จากทุกหน้าจอ (ปัดจากมุมจอ/กดค้างปุ่มโฮม แล้วแต่เครื่อง) — หน้าถัดไปเลือก 'ผู้ช่วยดิจิทัล' / 'แอปช่วยเหลือ' → JARVIS" +
+                "\nHuawei: ตั้งค่า → แอป → แอปเริ่มต้น → ผู้ช่วยด้วยเสียง (ถ้าเครื่องไม่มีเมนูนี้ ข้ามได้ — ยังเรียกด้วยคำว่า \"จาร์วิส\" ได้)") {
+            openFirst(Intent("android.settings.MANAGE_DEFAULT_APPS_SETTINGS"), Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
+                Intent(Settings.ACTION_SETTINGS))
+        }
         section("พิมพ์ได้ทุกแอป")
         item(BotIme.enabled(this), "⌨️", "คีย์บอร์ดผู้ช่วย (เปิดใช้ในระบบ)",
-            "ให้ผู้ช่วยพิมพ์ในแอปที่ปกติพิมพ์ให้ไม่ได้ (เช่น บันทึก Huawei) — หน้าถัดไปเปิด 'คีย์บอร์ด Hey AI'\n(ไม่ต้องตั้งเป็นคีย์บอร์ดหลัก ใช้คีย์บอร์ดเดิมพิมพ์ตามปกติได้)") {
+            "ให้ผู้ช่วยพิมพ์ในแอปที่ปกติพิมพ์ให้ไม่ได้ (เช่น บันทึก Huawei) — หน้าถัดไปเปิด 'คีย์บอร์ด JARVIS'\n(ไม่ต้องตั้งเป็นคีย์บอร์ดหลัก ใช้คีย์บอร์ดเดิมพิมพ์ตามปกติได้)") {
             open(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         }
         item(BotIme.canSwitch(this), "🔑", "สลับคีย์บอร์ดเองได้ (ตั้งครั้งเดียวจากคอม)",
@@ -575,7 +593,7 @@ class SettingsActivity : PageActivity() {
         val vc = card()
         val nanoStt = isNano()
         val cfStt = !env["CF_ACCOUNT_ID"].isNullOrBlank() && !env["CF_API_TOKEN"].isNullOrBlank()
-        vc.addView(switchRow("ผู้ช่วยเสียง", "พูด \"เฮ้ย AI\" (หรือ \"เฮ้ยผู้ช่วย\") สั่งงานได้ (แปลงเสียงด้วย Gemini / คอม / Cloudflare / Groq / NanoGPT)",
+        vc.addView(switchRow("ผู้ช่วยเสียง", "พูด \"จาร์วิส\" (หรือ \"เฮ้ จาร์วิส\") สั่งงานได้ (แปลงเสียงด้วย Gemini / คอม / Cloudflare / Groq / NanoGPT)",
             env["VOICE_AUTOSTART"] != "0") { sw, on ->
             if (on && env["GROQ_API_KEY"].isNullOrBlank() && env["GEMINI_API_KEY"].isNullOrBlank() && !nanoStt && !cfStt && env["LOCAL_STT_URL"].isNullOrBlank()) {
                 askKeys(provs.first { it.id == "gemini" }) { ok -> sw.isChecked = ok; if (ok) put("VOICE_AUTOSTART", "1") }
@@ -620,7 +638,7 @@ class SettingsActivity : PageActivity() {
         vc.addView(switchRow("ฟังตลอด (ไม่ต้องเรียกชื่อ)", "สะดวกแต่อาจได้ยินเสียงรอบข้างผิดได้", env["ALWAYS_LISTEN"] == "1") { _, on ->
             put("ALWAYS_LISTEN", if (on) "1" else "0")
         })
-        vc.addView(switchRow("ต้องเรียก \"เฮ้ย AI\" ทุกคำสั่ง", "ปิด = ตอบแล้วฟังคำสั่งต่อเองอีก 15 วินาที", env["WAKE_EACH_TIME"] == "1") { _, on ->
+        vc.addView(switchRow("ต้องเรียก \"จาร์วิส\" ทุกคำสั่ง", "ปิด = ตอบแล้วฟังคำสั่งต่อเองอีก 15 วินาที", env["WAKE_EACH_TIME"] == "1") { _, on ->
             put("WAKE_EACH_TIME", if (on) "1" else "0")
         })
         vc.addView(Ui.text(this, "ความเข้มงวดในการฟัง (กันเสียงรบกวน)", 13f, true), Ui.lpm(this, t = 8))
@@ -752,6 +770,8 @@ class SettingsActivity : PageActivity() {
             (env["PERSONA"] ?: "jarvis") != "friend") { _, on -> put("PERSONA", if (on) "jarvis" else "friend"); Theme.jarvis = on })
         jc.addView(switchRow("ฉากบูต + ทักทาย", "เปิดแอปแล้วขึ้น SYSTEMS ONLINE และทักทายพร้อมสรุปแบต/นัดถัดไป/สถานะคอม",
             env["BOOT_ANIM"] != "0") { _, on -> put("BOOT_ANIM", if (on) "1" else "0"); Theme.bootAnim = on })
+        jc.addView(switchRow("เสียง AI แบบ JARVIS", "เสียงทุ้ม สุขุม + เอฟเฟกต์ผู้ช่วย AI (ทำในเครื่อง ไม่ใช้เน็ต) · ปิด = เสียงพูดปกติ",
+            env["VOICE_FX"] != "0") { _, on -> put("VOICE_FX", if (on) "1" else "0"); JarvisVoice.enabled = on })
         jc.addView(Ui.chip(this, if (env["PC_SERVER_URL"].isNullOrBlank()) "🖥️ เชื่อมคอม (สั่งงาน Windows)" else "✏️ แก้การเชื่อมคอม") {
             askPc()
         }, Ui.lpm(this, t = 6))

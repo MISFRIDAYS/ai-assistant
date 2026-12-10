@@ -182,8 +182,10 @@ STT_MODEL = os.environ.get("STT_MODEL", "whisper-large-v3")     # แม่น�
 TTS_LANG = os.environ.get("TTS_LANG", "th")
 TTS_ENGINE = os.environ.get("TTS_ENGINE", "edge")                 # edge = เสียงคน (แนะนำ), google = สำรอง
 TTS_VOICE = os.environ.get("TTS_VOICE", "th-TH-NiwatNeural")      # ชาย; หญิง: th-TH-PremwadeeNeural
-TTS_RATE = os.environ.get("TTS_RATE", "+4%" if os.environ.get("PERSONA", "jarvis").strip().lower() != "friend" else "+10%")                      # ความเร็วพูด (เร็วเกินจะฟังเหมือนหุ่นยนต์)
-TTS_PITCH = os.environ.get("TTS_PITCH", "-2Hz")
+_JARVIS_VOICE = os.environ.get("PERSONA", "jarvis").strip().lower() != "friend"
+# JARVIS: พูดเนิบ สุขุม เสียงต่ำลงนิด (แอปใส่เอฟเฟกต์ AI ต่ออีกชั้น: VOICE_FX) · friend: เร็วสดใสแบบเดิม
+TTS_RATE = os.environ.get("TTS_RATE", "+0%" if _JARVIS_VOICE else "+10%")      # ความเร็วพูด (เร็วเกินจะฟังเหมือนหุ่นยนต์)
+TTS_PITCH = os.environ.get("TTS_PITCH", "-8Hz" if _JARVIS_VOICE else "-2Hz")
 # เสียง Gemini (เหมือนคนที่สุด กำหนดน้ำเสียงได้ แต่ช้ากว่า) — ใช้เมื่อ TTS_ENGINE=gemini, โควตาหมดจะกลับไปใช้ edge เอง
 GEMINI_TTS_MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-3.1-flash-tts-preview")
 GEMINI_TTS_VOICE = os.environ.get("GEMINI_TTS_VOICE", "Puck")
@@ -216,7 +218,7 @@ VOICE_LISTEN_SECONDS = int(os.environ.get("VOICE_LISTEN_SECONDS", "5"))
 VOICE_GREETING = _bool("VOICE_GREETING", "0")            # พูด "ว่ายังไงครับ" ก่อนฟัง (ช้าลงนิดหน่อย)
 # คำที่ช่วยให้ระบบฟังชื่อแอป/คำเฉพาะได้ถูกต้อง
 # ใส่น้อยๆ พอ: ถ้าใส่ชื่อแอปเยอะ ระบบจะเดาเป็นชื่อในนี้ตอนฟังไม่ชัด (เช่น เปิด YouTube → เปิด ROV)
-STT_PROMPT = os.environ.get("STT_PROMPT", "เฮ้ย AI")
+STT_PROMPT = os.environ.get("STT_PROMPT", "จาร์วิส")
 # ถอดเสียงด้วยอะไร: auto = คอม (ถ้าตั้ง LOCAL_STT_URL) → Groq → Cloudflare → NanoGPT
 #   / local / groq / cloudflare / nano (ใช้คีย์ Cloud AI ของ NanoGPT, จ่ายตามใช้ ~฿0.02/นาที)
 STT_PROVIDER = os.environ.get("STT_PROVIDER", "auto").strip().lower()
@@ -231,7 +233,7 @@ NANO_STT_URL = os.environ.get("NANO_STT_URL", "https://api.nano-gpt.com/api/v1/a
 LOCAL_STT_URL = os.environ.get("LOCAL_STT_URL", "").strip()
 LOCAL_STT_TIMEOUT = float(os.environ.get("LOCAL_STT_TIMEOUT", "8"))     # คอมไม่ตอบภายในกี่วินาที → ใช้ตัวถัดไป
 LOCAL_STT_PAUSE = int(os.environ.get("LOCAL_STT_PAUSE", "60"))          # คอมปิด/ต่อไม่ได้ → ข้ามกี่วินาทีก่อนลองใหม่
-WAKE_WORDS = [w.strip() for w in os.environ.get("WAKE_WORDS", "เฮ้ยเอไอ,เฮ้ยai,เฮ้เอไอ,เฮ้ai,เฮเอไอ,เห้ยเอไอ,เห้ยai,เฮย์เอไอ,เฮยเอไอ,heyai,heyเอไอ,hiai,โอเคเอไอ,okai,สวัสดีเอไอ,หวัดดีเอไอ,เฮ้ยผู้ช่วย,สวัสดีผู้ช่วย,หวัดดีผู้ช่วย,เฮ้ผู้ช่วย,โอเคผู้ช่วย,โอเครผู้ช่วย,okผู้ช่วย,ผู้ช่วย,ผู้ช้วย,ผู่ช่วย,ผู้ชวย,ผู้ข่วย").split(",") if w.strip()]
+WAKE_WORDS = [w.strip() for w in os.environ.get("WAKE_WORDS", "เฮ้จาร์วิส,เฮ้ยจาร์วิส,โอเคจาร์วิส,heyjarvis,okjarvis,จาร์วิส,จาวิส,จาร์วิช,จาวิช,จาร์วิซ,จาวิซ,จาร์วิด,จาวิด,ชาร์วิส,jarvis,jarvi,เฮ้ยเอไอ,เฮ้ยai,เฮ้เอไอ,เฮ้ai,เฮเอไอ,เห้ยเอไอ,เห้ยai,เฮย์เอไอ,เฮยเอไอ,heyai,heyเอไอ,hiai,โอเคเอไอ,okai,สวัสดีเอไอ,หวัดดีเอไอ,เฮ้ยผู้ช่วย,สวัสดีผู้ช่วย,หวัดดีผู้ช่วย,เฮ้ผู้ช่วย,โอเคผู้ช่วย,โอเครผู้ช่วย,okผู้ช่วย,ผู้ช่วย,ผู้ช้วย,ผู่ช่วย,ผู้ชวย,ผู้ข่วย").split(",") if w.strip()]
 WAKE_MIN_DB = float(os.environ.get("WAKE_MIN_DB", "-35"))
 VAD_MIN_RMS = float(os.environ.get("VAD_MIN_RMS", "60"))          # ความดังขั้นต่ำที่นับว่าเป็นเสียงพูด
 VOICE_MIN_SPEECH = float(os.environ.get("VOICE_MIN_SPEECH", "0.4"))   # ต้องมีเสียงพูดชัดๆ อย่างน้อยกี่วินาที (กันเสียงรบกวน)

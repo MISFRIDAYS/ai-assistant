@@ -744,7 +744,7 @@ def tool(name, arg=""):
         if name == "voice_forget":
             import speaker_id
             speaker_id.forget()
-            return "ลืมเสียงแล้ว — ตอนนี้ฟังทุกเสียงที่เรียก \"เฮ้ย AI\""
+            return "ลืมเสียงแล้ว — ตอนนี้ฟังทุกเสียงที่เรียก \"จาร์วิส\""
         if name.startswith("ar_"):                           # ตอบกลับอัตโนมัติ
             import autoreply
             if name == "ar_get":

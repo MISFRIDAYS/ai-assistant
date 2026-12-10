@@ -35,6 +35,7 @@ object Theme {
             val env = Env.load(c)
             jarvis = (env["PERSONA"] ?: "jarvis").trim().lowercase() != "friend"
             bootAnim = (env["BOOT_ANIM"] ?: "1").trim() != "0"
+            JarvisVoice.enabled = (env["VOICE_FX"] ?: "1").trim() != "0"
         } catch (_: Exception) { }
     }
 }

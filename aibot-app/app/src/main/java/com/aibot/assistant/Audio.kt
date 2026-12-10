@@ -91,7 +91,7 @@ object Player {
             val p = MediaPlayer()
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            p.setDataSource(path)
+            p.setDataSource(JarvisVoice.render(path) ?: path)          // โหมด JARVIS: ใส่เอฟเฟกต์เสียง AI ก่อนเล่น
             p.setOnCompletionListener { playing = false; done.countDown(); it.release(); if (mp === it) mp = null }
             p.setOnErrorListener { mpp, _, _ -> playing = false; done.countDown(); mpp.release(); if (mp === mpp) mp = null; true }
             p.prepare()

@@ -77,7 +77,7 @@
         <receiver android:name=".InstallReceiver" android:exported="false" />
         <service
             android:name=".BotIme"
-            android:label="คีย์บอร์ด Hey AI"
+            android:label="คีย์บอร์ด JARVIS"
             android:exported="true"
             android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter>
@@ -107,7 +107,7 @@
             android:name=".AssistTile"
             android:exported="true"
             android:icon="@drawable/ic_mic"
-            android:label="Hey AI"
+            android:label="JARVIS"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

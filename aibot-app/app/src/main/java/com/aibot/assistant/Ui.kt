@@ -24,30 +24,30 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** ธีม Hey AI: พื้นกรมท่าเกือบดำ + การ์ดน้ำเงินเข้มขอบเรือง + สีหลักฟ้า→ม่วงนีออน + หัวข้อฟอนต์ Prompt */
+/** ธีม J.A.R.V.I.S: พื้นดำอมน้ำเงิน + แผงขอบเรืองฟ้า + สีหลักน้ำเงิน→ฟ้าเรือง (HUD) + หัวข้อฟอนต์ Prompt */
 object Ui {
     // ---------------------------------------------------------------- สี (ธีมมืด)
-    const val INK = 0xFFEEF2FF.toInt()            // ตัวอักษรหลัก (ขาวอมฟ้า)
+    const val INK = 0xFFE6FBFF.toInt()            // ตัวอักษรหลัก (ขาวอมฟ้า)
     const val P900 = INK
-    const val P700 = 0xFF93C5FD.toInt()           // ไอคอน/ตัวเน้น บนพื้นมืด
-    const val P600 = 0xFF7DB3FF.toInt()           // ตัวอักษรเน้น
-    const val P500 = 0xFF3B82F6.toInt()           // สีหลัก (ฟ้า)
-    const val P400 = 0xFF60A5FA.toInt()
-    const val P300 = 0xFF4C5FB0.toInt()
-    const val P200 = 0xFF26335F.toInt()           // เส้นขอบการ์ด
-    const val P100 = 0xFF1B2558.toInt()           // พื้นช่องไอคอน / แถบอ่อน
-    const val P50 = 0xFF070B1F.toInt()            // พื้นหลังทุกหน้า
-    const val BG2 = 0xFF0E1433.toInt()            // พื้นหลังส่วนล่าง (ไล่สี)
-    const val SURFACE = 0xFF121A3A.toInt()        // การ์ด / ปุ่ม / ช่องพิมพ์
-    const val SURFACE2 = 0xFF1A2350.toInt()       // ชั้นที่ยกขึ้น (ป๊อปอัป, แจ้งเตือนสั้น)
-    const val PINK = 0xFF8B5CF6.toInt()           // ม่วงนีออน (ไล่สีคู่กับ P500)
-    const val CYAN = 0xFF5BE4FF.toInt()           // ฟ้าเรือง (ตามาสคอต / คลื่นเสียง)
-    const val GLOW = 0xFF2E4A9E.toInt()           // ขอบเรืองของการ์ด
-    const val LINE = 0xFF2D3B6E.toInt()
+    const val P700 = 0xFF7FE9FF.toInt()           // ไอคอน/ตัวเน้น บนพื้นมืด
+    const val P600 = 0xFF5FDDFF.toInt()           // ตัวอักษรเน้น
+    const val P500 = 0xFF1A8CFF.toInt()           // สีหลัก (ฟ้า)
+    const val P400 = 0xFF29E6FF.toInt()
+    const val P300 = 0xFF1F5F86.toInt()
+    const val P200 = 0xFF153E58.toInt()           // เส้นขอบการ์ด
+    const val P100 = 0xFF0B2638.toInt()           // พื้นช่องไอคอน / แถบอ่อน
+    const val P50 = 0xFF050B14.toInt()            // พื้นหลังทุกหน้า
+    const val BG2 = 0xFF081627.toInt()            // พื้นหลังส่วนล่าง (ไล่สี)
+    const val SURFACE = 0xFF0A1A2C.toInt()        // การ์ด / ปุ่ม / ช่องพิมพ์
+    const val SURFACE2 = 0xFF0F2438.toInt()       // ชั้นที่ยกขึ้น (ป๊อปอัป, แจ้งเตือนสั้น)
+    const val PINK = 0xFF00B4D8.toInt()           // ม่วงนีออน (ไล่สีคู่กับ P500)
+    const val CYAN = 0xFF29E6FF.toInt()           // ฟ้าเรือง (ตามาสคอต / คลื่นเสียง)
+    const val GLOW = 0xFF146A8C.toInt()           // ขอบเรืองของการ์ด
+    const val LINE = 0xFF16405A.toInt()
     const val WHITE = Color.WHITE                 // ตัวอักษรบนปุ่มสีหลัก (ไม่ใช้เป็นพื้นแล้ว → ใช้ SURFACE)
     const val TEXT = INK
-    const val SUB = 0xFF9AA6D6.toInt()
-    const val HINT = 0xFF6F7BAA.toInt()
+    const val SUB = 0xFF86B8CC.toInt()
+    const val HINT = 0xFF56859A.toInt()
     const val OK = 0xFF34D399.toInt()
     const val OK_BG = 0xFF0F2E2A.toInt()
     const val WARN = 0xFFFBBF24.toInt()

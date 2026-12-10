@@ -76,7 +76,7 @@ object Floaty {
         val size = Ui.dp(c, 58)
         val b = android.widget.ImageView(c).apply {
             setImageResource(R.drawable.ic_launcher)                        // ปุ่มลอย = โลโก้แบบ B
-            contentDescription = "Hey AI"
+            contentDescription = "JARVIS"
             clipToOutline = true
             outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
@@ -212,7 +212,7 @@ object Floaty {
         val card = Ui.card(c, 12, 20).apply { elevation = Ui.dpf(c, 12f) }
         // หัว: ชื่อ · ไมค์ · เปิดแอป · ปิด
         val head = Ui.row(c)
-        head.addView(Ui.text(c, "🤖 Hey AI", 15f, true), Ui.lp(0, weight = 1f))
+        head.addView(Ui.text(c, "◈ JARVIS", 15f, true), Ui.lp(0, weight = 1f))
         val mic = Ui.chip(c, "🎤 ไมค์") {}
         fun paintMic(on: Boolean) {
             lastMic = on

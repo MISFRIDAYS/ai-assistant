@@ -72,7 +72,8 @@ def _wake_only(n):
         wakes = {_norm_t(w) for w in config.WAKE_WORDS}
     except Exception:  # noqa: BLE001
         wakes = set()
-    return n in wakes or (n.endswith("ผู้ช่วย") and len(n) <= 14) or (n.endswith(("เอไอ", "ai")) and len(n) <= 10)
+    return n in wakes or (n.endswith("ผู้ช่วย") and len(n) <= 14) or (n.endswith(("เอไอ", "ai")) and len(n) <= 10) \
+        or (n.endswith(("วิส", "วิช", "วิซ", "วิด", "jarvis")) and len(n) <= 12)
 
 
 _REPEAT_SHORT = re.compile(r"(.{2,6})\1{3,}")         # คำซ้ำวนๆ "เปิดเปิดเปิดเปิด"

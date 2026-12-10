@@ -30,7 +30,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-/** หน้าหลัก Hey AI (ธีมมืดนีออน): หน้าแรก · แชท · เครื่องมือ AI · โปรไฟล์ + แถบเมนูล่าง */
+/** หน้าหลัก JARVIS (ธีมมืดนีออน): หน้าแรก · แชท · เครื่องมือ AI · โปรไฟล์ + แถบเมนูล่าง */
 class MainActivity : Activity() {
     companion object {
         @Volatile var visible = false
@@ -216,12 +216,12 @@ class MainActivity : Activity() {
         val box = Ui.col(a, 0).apply { setPadding(Ui.dp(a, 18), Ui.dp(a, 14), Ui.dp(a, 18), Ui.dp(a, 18)) }
         sv.addView(box)
 
-        // หัว: โลโก้คลื่นเสียง · Hey AI · ตั้งค่า
+        // หัว: โลโก้คลื่นเสียง · JARVIS · ตั้งค่า
         val head = Ui.row(a)
-        orb = ImageView(a).apply { setImageResource(R.drawable.ic_launcher); contentDescription = "Hey AI" }
+        orb = ImageView(a).apply { setImageResource(R.drawable.ic_launcher); contentDescription = "JARVIS" }
         head.addView(orb, LinearLayout.LayoutParams(Ui.dp(a, 64), Ui.dp(a, 64)).apply { marginEnd = Ui.dp(a, 12) })
         val tt = Ui.col(a, 0)
-        tt.addView(Ui.text(a, "Hey AI", 32f, true, Ui.TEXT).apply { includeFontPadding = false })
+        tt.addView(Ui.text(a, "JARVIS", 32f, true, Ui.TEXT).apply { includeFontPadding = false })
         tt.addView(Ui.text(a, "ผู้ช่วยอัจฉริยะส่วนตัว", 15f, false, Ui.SUB))
         head.addView(tt, Ui.lp(0, weight = 1f))
         if (!Env.tester(a)) head.addView(Ui.iconRes(a, R.drawable.ic_ui_settings, "ตั้งค่า", 46) {
@@ -238,13 +238,13 @@ class MainActivity : Activity() {
         box.addView(subtitle, Ui.lpm(a, w = ViewGroup.LayoutParams.WRAP_CONTENT, t = 10).apply { gravity = Gravity.CENTER_HORIZONTAL })
 
         // มาสคอต
-        val mascot = ImageView(a).apply {
-            setImageResource(R.drawable.ic_mascot); contentDescription = "มาสคอต Hey AI"
+        // แกน arc reactor ขยับตามเสียงไมค์ (แทนมาสคอตเดิม) — แตะ = สั่งด้วยเสียง
+        val mascot = ArcReactor(a, 190).apply {
+            contentDescription = "JARVIS — แตะเพื่อสั่งด้วยเสียง"
             setOnClickListener { Fx.press(this); listenOnce() }
         }
-        box.addView(mascot, LinearLayout.LayoutParams(Ui.dp(a, 190), Ui.dp(a, 209)).apply {
+        box.addView(mascot, LinearLayout.LayoutParams(Ui.dp(a, 200), Ui.dp(a, 200)).apply {
             gravity = Gravity.CENTER_HORIZONTAL; topMargin = Ui.dp(a, 6) })
-        Fx.breathe(mascot, 1.035f, 2200)
 
         // แตะเพื่อพูด + ปุ่มไมค์เรืองแสง
         tapLabel = Ui.text(a, "แตะเพื่อพูด", 22f, true, Ui.TEXT).apply { gravity = Gravity.CENTER }
@@ -260,14 +260,14 @@ class MainActivity : Activity() {
         }
         homeMicHost.addView(homeMic, FrameLayout.LayoutParams(Ui.dp(a, 96), Ui.dp(a, 96), Gravity.CENTER))
         box.addView(homeMicHost, LinearLayout.LayoutParams(Ui.dp(a, 150), Ui.dp(a, 130)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        box.addView(Ui.text(a, "หรือพูด “เฮ้ย AI” เพื่อเริ่มใช้งาน", 15.5f, false, Ui.SUB).apply { gravity = Gravity.CENTER })
+        box.addView(Ui.text(a, "หรือพูด “จาร์วิส” เพื่อเริ่มใช้งาน", 15.5f, false, Ui.SUB).apply { gravity = Gravity.CENTER })
 
         // การ์ดฟีเจอร์ 3 × 2
         val cards = listOf(
             Triple(R.drawable.ic_ui_chat, "ถาม-ตอบ", Ui.CYAN) to { show("chat"); input.requestFocus(); Unit },
             Triple(R.drawable.ic_e_globe, "ค้นหาข้อมูล\nบนเว็บ", Ui.P400) to { prefill("ค้นหา ") },
-            Triple(R.drawable.ic_ui_calendar, "ช่วยจัดการ\nตารางงาน", 0xFFC084FC.toInt()) to { send("วันนี้มีนัดอะไรบ้าง") },
-            Triple(R.drawable.ic_e_doc, "สรุป / แปล\nข้อความ", 0xFFA78BFA.toInt()) to { prefill("สรุปข้อความนี้: ") },
+            Triple(R.drawable.ic_ui_calendar, "ช่วยจัดการ\nตารางงาน", 0xFF29E6FF.toInt()) to { send("วันนี้มีนัดอะไรบ้าง") },
+            Triple(R.drawable.ic_e_doc, "สรุป / แปล\nข้อความ", 0xFF5FDDFF.toInt()) to { prefill("สรุปข้อความนี้: ") },
             Triple(R.drawable.ic_e_image, "สร้างรูปภาพ\nด้วย AI", Ui.CYAN) to { prefill("วาดรูป ") },
             Triple(R.drawable.ic_e_box, "คำสั่งใช้งาน\nมือถือ", 0xFF67E8F9.toInt()) to { actions() },
         )
@@ -283,7 +283,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(Ui.dp(a, 26), Ui.dp(a, 26)).apply { marginEnd = Ui.dp(a, 10) })
         exHead.addView(Ui.text(a, "ลองพูดได้ เช่น", 18f, true, Ui.TEXT))
         ex.addView(exHead)
-        for (s in listOf("เฮ้ย AI วันนี้อากาศเป็นยังไง" to "วันนี้อากาศเป็นยังไง",
+        for (s in listOf("จาร์วิส วันนี้อากาศเป็นยังไง" to "วันนี้อากาศเป็นยังไง",
                          "ช่วยสรุปข่าววันนี้ให้หน่อย" to "ช่วยสรุปข่าววันนี้ให้หน่อย",
                          "ตั้งนาฬิกาปลุกตอน 7 โมง" to "ตั้งนาฬิกาปลุกตอน 7 โมง")) {
             ex.addView(Ui.text(a, "“${s.first}”", 15.5f, false, 0xFFD5DCF7.toInt()).apply {
@@ -325,12 +325,12 @@ class MainActivity : Activity() {
     private fun buildChat(): View {
         val a = this
         val page = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        // หัว: ← Hey AI ⋯
+        // หัว: ← JARVIS ⋯
         val top = Ui.row(a)
         top.setPadding(Ui.dp(a, 12), Ui.dp(a, 10), Ui.dp(a, 12), Ui.dp(a, 6))
         top.addView(Ui.iconRes(a, R.drawable.ic_ui_back, "กลับ", 44) { show("home") }.apply {
             (layoutParams as LinearLayout.LayoutParams).marginStart = 0; background = null })
-        top.addView(Ui.text(a, "Hey AI", 21f, true, Ui.TEXT).apply { gravity = Gravity.CENTER }, Ui.lp(0, weight = 1f))
+        top.addView(Ui.text(a, "JARVIS", 21f, true, Ui.TEXT).apply { gravity = Gravity.CENTER }, Ui.lp(0, weight = 1f))
         top.addView(Ui.iconRes(a, R.drawable.ic_ui_more, "เมนูเพิ่มเติม", 44) { menu() }.apply { background = null })
         page.addView(top)
 
@@ -385,10 +385,10 @@ class MainActivity : Activity() {
         sv.addView(box)
         box.addView(Ui.text(a, "เครื่องมือ AI", 22f, true, Ui.TEXT).apply { gravity = Gravity.CENTER }, Ui.lpm(a, b = 16))
         box.addView(grid(listOf(
-            Triple(R.drawable.ic_e_image, "สร้างรูปภาพ\n(AI Image)", 0xFFC084FC.toInt()) to { prefill("วาดรูป ") },
+            Triple(R.drawable.ic_e_image, "สร้างรูปภาพ\n(AI Image)", 0xFF29E6FF.toInt()) to { prefill("วาดรูป ") },
             Triple(R.drawable.ic_e_sparkle, "เขียนข้อความ\n/ ไอเดีย", 0xFFF0ABFC.toInt()) to { prefill("ช่วยเขียน ") },
             Triple(R.drawable.ic_e_doc, "สรุปเอกสาร", Ui.P400) to { pickFile() },
-            Triple(R.drawable.ic_ui_translate, "แปลภาษา", 0xFFA78BFA.toInt()) to { prefill("แปลเป็นภาษาอังกฤษ: ") },
+            Triple(R.drawable.ic_ui_translate, "แปลภาษา", 0xFF5FDDFF.toInt()) to { prefill("แปลเป็นภาษาอังกฤษ: ") },
             Triple(R.drawable.ic_ui_micline, "แปลงเสียง\nเป็นข้อความ", Ui.CYAN) to { pickFile() },
             Triple(R.drawable.ic_ui_code, "ช่วยเขียนโค้ด", Ui.P400) to { prefill("ช่วยเขียนโค้ด ") },
             Triple(R.drawable.ic_e_chart, "ทำสไลด์", 0xFF67E8F9.toInt()) to { prefill("ทำสไลด์เรื่อง ") },
@@ -413,7 +413,7 @@ class MainActivity : Activity() {
 
         val card = Ui.col(a, 18).apply { gravity = Gravity.CENTER_HORIZONTAL; background = Ui.glowCard(a, 24f) }
         card.addView(ImageView(a).apply { setImageResource(R.drawable.ic_mascot) }, LinearLayout.LayoutParams(Ui.dp(a, 96), Ui.dp(a, 106)))
-        card.addView(Ui.text(a, "Hey AI", 20f, true, Ui.TEXT), Ui.lpm(a, w = ViewGroup.LayoutParams.WRAP_CONTENT, t = 4))
+        card.addView(Ui.text(a, "JARVIS", 20f, true, Ui.TEXT), Ui.lpm(a, w = ViewGroup.LayoutParams.WRAP_CONTENT, t = 4))
         card.addView(Ui.text(a, "ผู้ช่วยอัจฉริยะส่วนตัว — รับคำสั่งเฉพาะเสียงของคุณ", 13.5f, false, Ui.SUB).apply { gravity = Gravity.CENTER })
         // เปิด/ปิดผู้ช่วย
         power = Ui.button(a, "", true) {
@@ -448,7 +448,7 @@ class MainActivity : Activity() {
         row(R.drawable.ic_ui_chat, "ตอบกลับอัตโนมัติ") { startActivity(Intent(a, AutoReplyActivity::class.java)) }
         row(R.drawable.ic_e_doc, "บันทึกการทำงาน") { startActivity(Intent(a, LogActivity::class.java)) }
         row(R.drawable.ic_e_refresh, "ตรวจอัปเดตแอป") { Updater.check(a, true) }
-        row(R.drawable.ic_e_help, "Hey AI ทำอะไรได้บ้าง") { help() }
+        row(R.drawable.ic_e_help, "JARVIS ทำอะไรได้บ้าง") { help() }
         return sv
     }
 
@@ -787,7 +787,7 @@ class MainActivity : Activity() {
         c.addView(o, LinearLayout.LayoutParams(Ui.dp(this, 120), Ui.dp(this, 132)).apply { bottomMargin = Ui.dp(this@MainActivity, 8) })
         Fx.breathe(o, 1.04f, 2000)
         c.addView(Ui.text(this, "สวัสดีครับ มีอะไรให้ช่วยไหม", 19f, true, Ui.TEXT).apply { gravity = Gravity.CENTER })
-        c.addView(Ui.text(this, "พิมพ์ กดปุ่มไมค์ พูดว่า \"เฮ้ย AI\" หรือสั่งผ่าน Telegram ก็ได้\nลองแตะปุ่มลัดด้านบนดูได้เลย", 14f, false, Ui.SUB)
+        c.addView(Ui.text(this, "พิมพ์ กดปุ่มไมค์ พูดว่า \"จาร์วิส\" หรือสั่งผ่าน Telegram ก็ได้\nลองแตะปุ่มลัดด้านบนดูได้เลย", 14f, false, Ui.SUB)
             .apply { gravity = Gravity.CENTER }, Ui.lpm(this, t = 6))
         c.layoutParams = Ui.lpm(this, t = 20, s = 12, e = 12)
         return c
@@ -1057,7 +1057,7 @@ class MainActivity : Activity() {
     }
 
     private fun help() {
-        Popups.info(this, "📋", "Hey AI ทำอะไรได้บ้าง", """• เปิด youtube / ปิดแอป line / กลับหน้าหลัก
+        Popups.info(this, "📋", "JARVIS ทำอะไรได้บ้าง", """• เปิด youtube / ปิดแอป line / กลับหน้าหลัก
 • ส่งไลน์หาแม่ว่า ถึงบ้านแล้ว / ส่งรูปล่าสุดให้ต้นในไอจี
 • มีแจ้งเตือนอะไรบ้าง / ตอบกลับว่า โอเค
 • ลดเสียง / เพิ่มแสง / เปิดห้ามรบกวน / ไฟฉาย

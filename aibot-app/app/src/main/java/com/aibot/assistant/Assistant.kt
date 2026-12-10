@@ -159,7 +159,7 @@ object AssistantPanel {
         val head = Ui.row(c)
         head.addView(if (Theme.jarvis) Ui.text(c, "◈ J.A.R.V.I.S", 13.5f, false, Hud.CYAN).apply {
             typeface = Hud.MONO; letterSpacing = 0.18f; setShadowLayer(10f, 0f, 0f, Hud.CYAN)
-        } else Ui.text(c, "✨ Hey AI", 13.5f, true, Ui.P600), Ui.lp(0, weight = 1f))
+        } else Ui.text(c, "◈ J.A.R.V.I.S", 13.5f, true, Ui.P600), Ui.lp(0, weight = 1f))
         head.addView(Ui.text(c, "✕", 18f, false, Ui.SUB).apply {
             setPadding(Ui.dp(c, 12), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4))
             setOnClickListener { stopVoice(); hideNow() }
