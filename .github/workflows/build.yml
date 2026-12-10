@@ -50,7 +50,7 @@ jobs:
             echo "CLOUD_BASE_URL=https://nano-gpt.com/api/v1"
             if [ -n "$MODEL" ]; then echo "CLOUD_MODEL=$MODEL"; fi
             # มีคีย์ Groq (ฟรี) → ถอดเสียงด้วย Groq ก่อน แล้วสำรองด้วย NanoGPT · ไม่มี → NanoGPT อย่างเดียว
-            if [ -n "$GROQ" ]; then echo "GROQ_API_KEY=$GROQ"; echo "STT_ENGINE=auto"; else echo "STT_ENGINE=nano"; fi
+            if [ -n "$GROQ" ]; then echo "GROQ_API_KEY=$GROQ"; echo "STT_PROVIDER=auto"; else echo "STT_PROVIDER=nano"; fi
             echo "SELF_REPAIR=off"
             echo "ENABLE_SHELL=0"
             echo "SPEAKER_VERIFY=1"

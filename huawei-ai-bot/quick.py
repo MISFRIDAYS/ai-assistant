@@ -8,6 +8,8 @@ import json
 import re
 import time
 
+import config
+
 
 def _p():
     import voice_profile
@@ -300,6 +302,36 @@ def listen_mode(text):
 
 PRIVATE = {"v": False}
 
+# แอปที่โทร/ส่งข้อความผ่านเน็ตได้ → ไม่ใช่การใช้ซิม ปล่อยให้ระบบเดิมทำ
+_NET_APPS = re.compile(r"line|ไลน์|messenger|เมสเซนเจอร์|เมสเซน|whatsapp|วอทส|วอท|telegram|เทเลแกรม|facebook|เฟส|"
+                       r"\big\b|ไอจี|instagram|อินสตา|meetime|มีทไทม์|วิดีโอคอล|video ?call|zoom|ซูม|teams|discord", re.I)
+_CALL_RX = re.compile(r"^(?:โทร(?:ศัพท์)?(?:หา|ไปหา|ออก|ถึง|กลับ|ไปที่|เบอร์)|ส่ง(?:ข้อความ)?(?:sms|เอสเอ็มเอส)|"
+                      r"(?:อ่าน|เช็ค|เช็ก|ดู)(?:sms|เอสเอ็มเอส)|(?:ประวัติ|รายการ)(?:การ)?โทร|สายที่ไม่ได้รับ)", re.I)
+_NO_HW = (
+    (re.compile(r"^(?:เปิด|ปิด)(?:เน็ตมือถือ|ข้อมูลมือถือ|อินเทอร์เน็ตมือถือ|mobiledata|ดาต้า|ซิม)$", re.I), "เน็ตมือถือ"),
+    (re.compile(r"^(?:เปิด|ปิด)(?:ฮอตสปอต|hotspot|ปล่อยเน็ต|แชร์เน็ต)$", re.I), "ฮอตสปอต"),
+    (re.compile(r"^(?:เปิด|ปิด)(?:nfc|เอ็นเอฟซี)$", re.I), "NFC"),
+)
+
+
+def no_hardware(text):
+    """คำสั่งที่ MatePad 11.5 (Wi-Fi) ทำไม่ได้: โทร/SMS ด้วยซิม, เน็ตมือถือ, ฮอตสปอต, NFC → ตอบทางเลือกแทน"""
+    if not getattr(config, "NO_SIM", False):
+        return None
+    t = _clean(text).replace(" ", "")
+    if not t or _NET_APPS.search(t):
+        return None
+    for rx, what in _NO_HW:
+        if rx.match(t):
+            return f"แท็บเล็ตเครื่องนี้เป็นรุ่น Wi-Fi ไม่มีซิมและไม่มี{what}ครับ" if what != "NFC" else "แท็บเล็ตเครื่องนี้ไม่มี NFC ครับ"
+    if _CALL_RX.match(t):
+        m = re.match(r"^โทร(?:ศัพท์)?(?:หา|ไปหา|ถึง|กลับ)(.{1,20})$", t)
+        who = m.group(1) if m else ""
+        tip = f"ส่งไลน์หา{who}ว่า …" if who else "ส่งไลน์หา<ชื่อ>ว่า …"
+        return (f"แท็บเล็ตเครื่องนี้ไม่มีซิม โทรเบอร์ปกติและส่ง SMS ไม่ได้ครับ\n"
+                f"ส่งข้อความผ่าน LINE แทนได้ — ลองพูดว่า \"{tip}\"")
+    return None
+
 
 def handle(text, ctx=None):
     """คืนข้อความตอบ ถ้าเป็นคำสั่งด่วนและทำสำเร็จ / คืน None ให้ส่งต่อ AI"""
@@ -322,6 +354,9 @@ def handle(text, ctx=None):
         return perf.summary(7)
     import daily
     d = daily.handle_text(text, ctx)              # ปลุก · จับเวลา · เตือน → ใช้แอปนาฬิกาโดยตรง ไม่ต้องใช้ AI
+    if d:
+        return d
+    d = no_hardware(text)                         # แท็บเล็ตไม่มีซิม/NFC → บอกตรงๆ ไม่ให้ AI วนลอง
     if d:
         return d
     import app_learn

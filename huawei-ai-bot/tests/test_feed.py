@@ -11,6 +11,8 @@ os.environ.setdefault("SHARED_STORAGE", tempfile.mkdtemp())
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # tests/ → isolation.py
+import isolation  # noqa: E402
 
 POSTS = [{"text": f"โพสต์ของเพื่อนคนที่ {i} เล่าเรื่องเที่ยวทะเลวันหยุดยาวสนุกมาก", "desc": ""} for i in range(4)]
 
@@ -32,6 +34,9 @@ class TestFeedRouting(unittest.TestCase):
 
 
 class TestFeedSummary(unittest.TestCase):
+    def setUp(self):
+        isolation.fresh_runtime(self)      # "พัก Groq ชั่วคราว" จากเทสต์อื่นห้ามติดมา
+
     def _run(self, groq_ok=True):
         import social, phone_tools, screen_tools, share_tools, agent, groq_client
         sleeps = []

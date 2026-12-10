@@ -107,6 +107,12 @@ def handle_text(text, ctx=None):
     if re.match(r"^(ทดสอบ|เช็ค|เช็ก|ตรวจ)\s*เสียง(พูด|บอท|ผู้ช่วย)?(\s*(ให้หน่อย|หน่อย))?\s*(ครับ|ค่ะ)?$", t):
         import voice
         return voice.voice_test()
+    if re.match(r"^(ทดสอบ|เช็ค|เช็ก|ตรวจ)\s*(คีย์\s*)?(cloud|คลาวด์|คลาว|nano|นาโน|สมอง)", t, re.I):
+        import cloud_client
+        return cloud_client.check()
+    if re.match(r"^(ทดสอบ|เช็ค|เช็ก|ตรวจ)\s*(ระบบ)?\s*เสียง(ของ)?\s*(เครื่อง|แท็บเล็ต|แทบเล็ต)", t):
+        import google_stt
+        return google_stt.device_check()
     if _MIC.match(t):
         import voice
         return voice.mic_report()

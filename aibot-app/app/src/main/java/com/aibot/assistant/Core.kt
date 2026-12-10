@@ -45,6 +45,7 @@ class App : Application() {
         super.onCreate()
         CrashReport.install(this)       // แอปหลุด → จดสาเหตุไว้แสดงตอนเปิดครั้งถัดไป
         Bridge.app = this
+        Theme.init(this)                // โหมด JARVIS (บุคลิก + ธีม HUD + ฉากบูต)
         ChatLog.init(this)
         // จำว่าหน้าจอไหนของแอปเปิดอยู่ (ไว้ถอยแอปไปเบื้องหลังก่อนสั่งงานบนจอ)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -154,7 +155,7 @@ class ActionReceiver : BroadcastReceiver() {
                 try {
                     val r = App.py(ctx).getModule("android_main").callAttr("tool", "record_stop", "").toString()
                     ChatLog.add("bot", r)
-                    Bridge.postNotif(42, "ผู้ช่วย AI", r)
+                    Bridge.postNotif(42, "Hey AI", r)
                 } catch (e: Throwable) { Bridge.log("record_stop: $e") }
             }.start()
             ASK -> {

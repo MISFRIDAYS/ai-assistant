@@ -139,7 +139,7 @@ NOT_CONNECTED = ("ERROR: ยังไม่ได้เชื่อม ADB — �
                  "จากนั้นเรียก adb_connect ด้วยพอร์ตนั้น")
 if config.ANDROID_APP:
     NOT_CONNECTED = ("ERROR: ยังไม่ได้เปิดสิทธิ์ 'คุมหน้าจอ' ของแอปผู้ช่วย — ให้ผู้ใช้เปิดแอป → 🔐 สิทธิ์ → "
-                     "คุมหน้าจอ (Accessibility) → 'ผู้ช่วย AI — ควบคุมหน้าจอ' → เปิด")
+                     "คุมหน้าจอ (Accessibility) → 'Hey AI — ควบคุมหน้าจอ' → เปิด")
 
 
 def adb_shell(args, timeout=30, quote=False):

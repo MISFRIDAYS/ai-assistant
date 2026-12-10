@@ -159,6 +159,11 @@ def direct(text, ctx=None):
     if not t or len(t) > 200:
         return None
     try:
+        import pc_tools
+        r = pc_tools.quick(t, ctx)                 # "เปิด chrome บนคอม" / "ล็อกคอม" → สั่งคอมทันที
+        if r:
+            _log("pc")
+            return r
         r = reply_chat(t, ctx)
         if r:
             return r

@@ -23,6 +23,43 @@ object GoogleStt {
 
     fun available(): Boolean = try { SpeechRecognizer.isRecognitionAvailable(Bridge.app) } catch (_: Throwable) { false }
 
+    /** ชื่อแอปที่ให้บริการถอดเสียงของระบบ (เช่น Google, Huawei) — ว่าง = ไม่มี */
+    fun providers(): List<String> = try {
+        val pm = Bridge.app.packageManager
+        pm.queryIntentServices(Intent("android.speech.RecognitionService"), 0).map {
+            val label = try { it.loadLabel(pm).toString() } catch (_: Throwable) { "" }
+            if (label.isBlank()) it.serviceInfo.packageName else "$label (${it.serviceInfo.packageName})"
+        }.distinct()
+    } catch (_: Throwable) { emptyList() }
+
+    /** รายงานระบบเสียงของเครื่อง: ตัวถอดเสียง + เสียงพูด (TTS) → JSON (เรียกจากเธรดเบื้องหลัง) */
+    fun report(): String {
+        val o = JSONObject()
+        o.put("stt_available", available())
+        o.put("stt_providers", org.json.JSONArray(providers()))
+        o.put("on_device", if (android.os.Build.VERSION.SDK_INT >= 31)
+            try { SpeechRecognizer.isOnDeviceRecognitionAvailable(Bridge.app) } catch (_: Throwable) { false } else false)
+        o.put("brand", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
+        val ready = CountDownLatch(1)
+        var ok = false
+        var tts: android.speech.tts.TextToSpeech? = null
+        try {
+            tts = android.speech.tts.TextToSpeech(Bridge.app) { st -> ok = st == android.speech.tts.TextToSpeech.SUCCESS; ready.countDown() }
+            ready.await(8, TimeUnit.SECONDS)
+            val t = tts!!
+            o.put("tts_ready", ok)
+            o.put("tts_engines", org.json.JSONArray(t.engines.map { "${it.label} (${it.name})" }))
+            o.put("tts_default", t.defaultEngine ?: "")
+            val th = if (ok) t.isLanguageAvailable(java.util.Locale("th", "TH")) else -2
+            o.put("tts_thai", th >= android.speech.tts.TextToSpeech.LANG_AVAILABLE)
+        } catch (e: Throwable) {
+            o.put("tts_ready", false).put("tts_error", e.toString())
+        } finally {
+            try { tts?.shutdown() } catch (_: Throwable) {}
+        }
+        return o.toString()
+    }
+
     private fun errName(e: Int) = when (e) {
         SpeechRecognizer.ERROR_NO_MATCH -> "no_match"
         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "speech_timeout"

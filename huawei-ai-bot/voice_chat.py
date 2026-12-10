@@ -640,18 +640,18 @@ def find_wake(text):
     """คืน (เจอคำปลุก, คำสั่งที่พูดต่อท้าย) — ยอมให้สะกดเพี้ยนได้เล็กน้อย
     ต้องพูดต้นประโยค (มีคำทักนำหน้าได้) กันคำว่า "ผู้ช่วย" กลางประโยค/จากทีวีปลุกเอง"""
     import difflib
-    n = _norm(text)
+    n = _norm(text).lower()                 # "Hey AI" / "เฮ้ย AI" → heyai / เฮ้ยai
     if re.search(r"ผู้ช[่้]?[วอ]ย" + _ROLE_AFTER.pattern[1:], n):
         return False, ""                     # พูดถึงตำแหน่งงาน ("ผู้ช่วยแพทย์") ไม่ใช่เรียกผู้ช่วย
     for w in sorted(config.WAKE_WORDS, key=len, reverse=True):
-        wn = _norm(w)
+        wn = _norm(w).lower()
         i = n.find(wn)
         if i >= 0 and _wake_at(n, i, len(wn)):
             return True, _rest_after(text, i + len(wn))
     # ค้นแบบคล้าย: ดูช่วงต้นประโยค (คำปลุกมักอยู่ต้นประโยค)
     head = n[:20]
     for w in sorted(config.WAKE_WORDS, key=len, reverse=True):
-        wn = _norm(w)
+        wn = _norm(w).lower()
         if len(wn) < 9:          # คำสั้นๆ อย่าง "ผู้ช่วย" ต้องตรงเป๊ะ (กันสับสนกับ "ผู้ชาย")
             continue
         for L in (len(wn) - 1, len(wn), len(wn) + 1):

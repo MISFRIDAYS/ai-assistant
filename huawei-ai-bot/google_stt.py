@@ -46,6 +46,53 @@ def _app_visible():
         return True
 
 
+def device_check(try_listen=True):
+    """"ตรวจระบบเสียงของเครื่อง": มีตัวถอดเสียง/เสียงพูดของระบบไหม รับภาษาไทยไหม (ลองฟังจริง 1 ประโยค)"""
+    if not config.ANDROID_APP:
+        return "📱 คำสั่งนี้ใช้ได้ในแอปบนแท็บเล็ตเท่านั้น"
+    try:
+        r = json.loads(str(_bridge().speechReport()))
+    except Exception as e:  # noqa: BLE001
+        return f"📱 ตรวจระบบเสียงของเครื่องไม่ได้: {e}"
+    lines = [f"📱 ระบบเสียงของเครื่อง ({r.get('brand', '').strip()})"]
+    provs = r.get("stt_providers") or []
+    usable = False
+    if not provs and not r.get("stt_available"):
+        lines.append("❌ ถอดเสียง: เครื่องนี้ไม่เปิดให้แอปอื่นใช้ตัวถอดเสียงของระบบ"
+                     "\n   (Huawei ที่ไม่มี Google ใช้ไมค์ได้แค่ในคีย์บอร์ดของตัวเอง)")
+    else:
+        lines.append("✅ ถอดเสียง: มี — " + (", ".join(provs) or "ไม่ทราบชื่อ")
+                     + (" · ถอดในเครื่องได้ไม่ต้องใช้เน็ต" if r.get("on_device") else ""))
+        if try_listen:
+            _S["off_until"] = 0.0
+            try:
+                res = json.loads(str(_bridge().googleListen(6000, config.GOOGLE_STT_LANG)))
+            except Exception as e:  # noqa: BLE001
+                res = {"ok": False, "err": str(e)[:80]}
+            if res.get("ok") and (res.get("text") or "").strip():
+                usable = True
+                lines.append(f"✅ ลองฟังภาษาไทยได้: \"{res['text'].strip()}\"")
+            elif res.get("ok"):
+                lines.append("⚠️ ลองฟังแล้วไม่ได้ยินอะไร — กดใหม่แล้วพูดสัก 1 ประโยคทันที")
+            else:
+                err = res.get("err") or ""
+                why = {"language_unsupported": "ไม่รับภาษาไทย", "language_unavailable": "ยังไม่มีภาษาไทยในเครื่อง",
+                       "network": "ต้องใช้เน็ต แต่ต่อไม่ได้", "permission": "ไม่ได้รับสิทธิ์ไมค์",
+                       "unavailable": "ไม่เปิดให้แอปอื่นใช้"}.get(err, err)
+                lines.append(f"❌ ลองฟังภาษาไทยไม่ผ่าน ({why})")
+    if r.get("tts_ready"):
+        lines.append(("✅" if r.get("tts_thai") else "⚠️") + " เสียงพูดของระบบ: "
+                     + ", ".join(r.get("tts_engines") or ["ไม่ทราบชื่อ"])
+                     + (" · พูดไทยได้" if r.get("tts_thai") else " · ไม่มีเสียงภาษาไทย"))
+    else:
+        lines.append("❌ เสียงพูดของระบบ: ไม่มี (แอปใช้เสียงพูดออนไลน์อยู่แล้ว)")
+    if usable:
+        lines.append("👉 เปิดใช้ได้: ⚙️ ตั้งค่า → 🎤 เสียง → \"ถอดคำสั่งด้วยระบบเสียงของเครื่อง\"")
+    else:
+        lines.append("👉 ใช้ Whisper บนคอม (ฟรี) + คีย์ Groq (ฟรี) เป็นตัวสำรองต่อไป")
+    return "\n".join(lines)
+
+
 def listen(timeout=8.0, user_started=False):
     """ฟังหนึ่งประโยค → ข้อความ ("" = ไม่มีใครพูด) / None = ใช้ไม่ได้ ให้ใช้ตัวเดิม
     user_started = ผู้ใช้กดปุ่มไมค์/แผงผู้ช่วยเอง (ไม่ใช่ฟังเบื้องหลัง) → ไม่ปิด Google เพราะ "ไม่ได้ยิน" """

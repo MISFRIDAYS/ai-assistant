@@ -205,6 +205,9 @@ def _setting(d, ctx):
     def run(name, args):
         if name not in T:
             return f"ERROR: ไม่มีคำสั่ง {name}"
+        if name in getattr(config, "PROFILE_OFF", ()):       # เครื่องนี้ไม่มีฮาร์ดแวร์ (ซิม/NFC)
+            what = {"mobile_data": "เน็ตมือถือ", "hotspot": "ฮอตสปอต", "nfc": "NFC"}.get(name, name)
+            return f"แท็บเล็ตเครื่องนี้ไม่มี{what}ครับ"
         return str(T[name][0](args, ctx))
     simple = {"wifi": "wifi", "bluetooth": "bluetooth", "airplane": "airplane_mode", "dnd": "do_not_disturb",
               "torch": "torch", "data": "mobile_data", "location": "location", "hotspot": "hotspot", "nfc": "nfc"}

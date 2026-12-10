@@ -11,6 +11,8 @@ os.environ.setdefault("SHARED_STORAGE", tempfile.mkdtemp())
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # tests/ → isolation.py
+import isolation  # noqa: E402
 import daily  # noqa: E402
 
 
@@ -132,6 +134,9 @@ class TestHybridAI(unittest.TestCase):
 
 
 class TestToolLog(unittest.TestCase):
+    def setUp(self):
+        isolation.fresh_runtime(self)      # เครื่องมือที่เทสต์อื่นเพิ่งใช้ห้ามติดมา
+
     def test_failed_tool_attached_to_command(self):
         import perf
         d = tempfile.mkdtemp()

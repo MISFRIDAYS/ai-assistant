@@ -1006,6 +1006,7 @@ object Bridge {
     /** ระบบรู้จำเสียงของเครื่อง (Google) ใช้ได้ไหม / ฟังหนึ่งประโยค → JSON */
     @JvmStatic fun googleSttAvailable(): Boolean = GoogleStt.available()
     @JvmStatic fun googleListen(timeoutMs: Int, lang: String): String = GoogleStt.listen(timeoutMs, lang)
+    @JvmStatic fun speechReport(): String = GoogleStt.report()
     @JvmStatic fun camAllowed(): Boolean = has(Manifest.permission.CAMERA)
     @JvmStatic fun camCapture(front: Boolean, path: String): String = Cam.capture(app, front, path)
     @JvmStatic fun camFaces(path: String, facePath: String): String = Cam.faces(path, facePath)

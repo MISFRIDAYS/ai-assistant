@@ -429,6 +429,23 @@ bash start_all.sh
 - เปลี่ยนโมเดล: `ollama pull <ชื่อ>` บนคอม แล้วแก้ `OLLAMA_MODEL=` ใน `.env`
 - กลับไปใช้ Claude: `sed -i 's/^LLM_PROVIDER=.*/LLM_PROVIDER=claude/' .env` แล้วรีสตาร์ท
 
+### ถอดเสียงด้วยคอม (Whisper บนการ์ดจอ) — ฟรี ไม่จำกัด แม่นภาษาไทย
+
+ใช้การ์ดจอร่วมกับ Ollama ได้ (Whisper ~4GB + `qwen3.5:9b` ~10GB จาก 16GB) · ถอดประโยคสั้นได้ในไม่ถึง 1 วินาที
+
+**บนคอม (Windows) — ทำครั้งเดียว**
+1. ดับเบิลคลิก `windows/ติดตั้งWhisper.bat` → กด Yes ตอนขอสิทธิ์ Administrator
+2. เลือกโมเดล: **[1] Thonburian Whisper** (large-v3 ฝึกภาษาไทยเพิ่ม — แนะนำ) · [2] large-v3 ต้นฉบับ · [3] large-v3-turbo (เร็วสุด)
+3. รอติดตั้ง PyTorch สำหรับ RTX 50 (CUDA 12.8) + โหลดโมเดล (~3GB) จบ สคริปต์จะแสดง IP ของคอม
+   (Whisper จะเปิดเองทุกครั้งที่เข้าสู่ระบบ Windows · บันทึกอยู่ที่ `%LOCALAPPDATA%\WhisperServer\whisper_server.log`)
+
+**บนแท็บเล็ต**: แอป → ⚙️ ตั้งค่า → 🎤 เสียง → 💻 คอม หรือใน Termux:
+```
+cd ~/huawei-ai-bot && bash set_whisper.sh          # ไม่ใส่ IP = ใช้ IP เดียวกับ Ollama
+```
+- คอมปิด/ต่อไม่ได้ → ใช้ Groq/Cloudflare แทนเองทันที แล้วลองคอมใหม่ทุก 1 นาที (`LOCAL_STT_PAUSE`)
+- ดูว่าใช้ตัวไหนอยู่: พิมพ์ "ทดสอบเสียง" หรือ "รายงานไมค์" (ตัวถอดเสียงจะขึ้นว่า `คอม (Whisper)`)
+
 ## นาฬิกาข้อมือ (Redmi Watch 3 Active) ผ่าน Gadgetbridge — ฟรี
 
 ทำได้: ดูชีพจร/ก้าวเดิน/การนอน/ออกซิเจน/แบตนาฬิกา · เตือนชีพจรสูง-ต่ำ + แบตนาฬิกาใกล้หมด (Telegram + นาฬิกา)

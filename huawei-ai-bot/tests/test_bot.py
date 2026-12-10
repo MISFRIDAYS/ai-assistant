@@ -15,6 +15,8 @@ os.environ.update({"MOCK_PHONE": "1", "ANTHROPIC_API_KEY": "test", "TELEGRAM_BOT
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # tests/ → isolation.py
+import isolation  # noqa: E402
 config.DATA_DIR = tempfile.mkdtemp()
 config.QUICK_COMMANDS = False      # เทสต์ทั่วไปทดสอบเส้นทาง AI — คำสั่งด่วนมีเทสต์แยกใน TestQuick
 config.ROUTER = False              # ตัวแยกเจตนามีเทสต์แยกใน TestRouter
@@ -260,6 +262,23 @@ class TestVoice(unittest.TestCase):
         self.assertTrue(voice_chat.find_wake("สวัสดีผู้ช่าย")[0])
         for t in ("ไง", "เปิดยูทูปให้หน่อย", "ใช้คำปุกได้ไหม", "ผู้ชายคนนั้น"):
             self.assertFalse(voice_chat.find_wake(t)[0], t)
+
+    def test_wake_words_hey_ai(self):
+        """ชื่อใหม่ "เฮ้ย AI" (ไทย/อังกฤษ/ตัวเล็กใหญ่) ปลุกได้ · คำปลุกเดิมยังใช้ได้ · "เอไอ" กลางประโยคไม่ปลุก"""
+        import voice_chat
+        self.assertEqual(voice_chat.find_wake("เฮ้ย AI ปิดไฟ"), (True, "ปิดไฟ"))
+        self.assertEqual(voice_chat.find_wake("เฮ้ยเอไอ เปิดเพลง"), (True, "เปิดเพลง"))
+        self.assertEqual(voice_chat.find_wake("Hey AI, what's the weather"), (True, "what's the weather"))
+        self.assertEqual(voice_chat.find_wake("เฮ้ เอ ไอ ตั้งปลุก 7 โมง"), (True, "ตั้งปลุก 7 โมง"))
+        self.assertEqual(voice_chat.find_wake("เอ่อ เฮ้ย ai เปิดไฟฉาย"), (True, "เปิดไฟฉาย"))
+        self.assertEqual(voice_chat.find_wake("เฮ้ยผู้ช่วย เปิดยูทูป"), (True, "เปิดยูทูป"))   # ของเดิม
+        for t in ("เอไอ คืออะไร", "ข่าวเรื่อง AI วันนี้", "ฉันชอบใช้เอไอช่วยเขียน", "AI จะมาแทนคนไหม"):
+            self.assertFalse(voice_chat.find_wake(t)[0], t)
+
+    def test_wake_only_hey_ai(self):
+        import voice
+        for t in ("เฮ้ย AI", "เฮ้ยเอไอ", "Hey AI"):
+            self.assertTrue(voice._wake_only(voice._norm_t(t)), t)
 
     def test_vad_segments(self):
         import audio_stream, struct, math
@@ -987,6 +1006,9 @@ class TestTimeLimits(unittest.TestCase):
 
 class TestSendDM(unittest.TestCase):
     """ส่งข้อความหาคน: แยกคำสั่งเอง ทำครบทุกขั้น และห้าม AI ตอบว่า 'ส่งแล้ว' ถ้ายังไม่ได้ส่ง"""
+
+    def setUp(self):
+        isolation.fresh_memory(self)       # "แอปที่ส่งล่าสุด" จากเทสต์อื่นห้ามติดมา
 
     def test_parse_phrases(self):
         import quick, share_tools
@@ -1963,6 +1985,7 @@ class TestQuick(unittest.TestCase):
     """คำสั่งด่วน: ทำทันทีไม่ผ่าน AI ส่วนประโยคซับซ้อนส่งให้ AI"""
 
     def setUp(self):
+        isolation.fresh_memory(self)  # ไม่ให้ความจำจากเทสต์อื่น (เช่น "แอปที่ส่งล่าสุด") ทำให้ผลเปลี่ยนตามลำดับที่รัน
         self.p = mock.patch.object(config, "QUICK_COMMANDS", True)
         self.p.start()
         self.calls = []
@@ -3322,6 +3345,90 @@ class TestCloudflareSTT(unittest.TestCase):
             self.assertEqual(voice.stt_chain(), ["nano"])          # Cloudflare พักชั่วคราว
 
 
+class TestLocalSTT(unittest.TestCase):
+    """Whisper บนคอมที่บ้าน (windows/whisper_server.py) — ฟรี ไม่จำกัด คอมปิด → ใช้ตัวสำรอง"""
+    URLS = "100.1.2.3:8765, http://192.168.1.50:8765/"
+
+    def setUp(self):
+        import voice
+        voice._off.clear()
+        voice._last.pop("local_url", None)
+        self.f = os.path.join(config.DATA_DIR, "local.wav")
+        with open(self.f, "wb") as fh:
+            fh.write(b"RIFF0000")
+
+    def tearDown(self):
+        import voice
+        voice._off.clear()
+        voice._last.pop("local_url", None)
+
+    def test_urls_and_chain(self):
+        import voice
+        with mock.patch.multiple(config, LOCAL_STT_URL=self.URLS):
+            self.assertEqual(voice.local_urls(), ["http://100.1.2.3:8765/v1/audio/transcriptions",
+                                                  "http://192.168.1.50:8765/v1/audio/transcriptions"])
+        with mock.patch.multiple(config, LOCAL_STT_URL=self.URLS, GROQ_API_KEY="g", CF_ACCOUNT_ID="",
+                                 CF_API_TOKEN="", CLOUD_API_KEY="", STT_PROVIDER="auto"):
+            self.assertEqual(voice.stt_chain(), ["local", "groq"])
+        with mock.patch.multiple(config, LOCAL_STT_URL=self.URLS, GROQ_API_KEY="g", CF_ACCOUNT_ID="",
+                                 CF_API_TOKEN="", CLOUD_API_KEY="", STT_PROVIDER="groq"):
+            self.assertEqual(voice.stt_chain(), ["groq", "local"])
+        with mock.patch.multiple(config, LOCAL_STT_URL="", GROQ_API_KEY="g", CF_ACCOUNT_ID="",
+                                 CF_API_TOKEN="", CLOUD_API_KEY="", STT_PROVIDER="local"):
+            self.assertEqual(voice.stt_chain(), ["groq"])           # ยังไม่ตั้งที่อยู่คอม → ไม่ใช้
+
+    def test_transcribe_tries_next_url(self):
+        import requests
+        import voice
+        sent = []
+
+        class S:
+            def post(_s, url, files=None, data=None, timeout=None, **kw):
+                sent.append((url, data))
+                if "100.1.2.3" in url:
+                    raise requests.ConnectionError("Tailscale ปิด")
+                return _CloudResp(200, {"text": "เปิดไลน์ให้หน่อย",
+                                        "segments": [{"start": 0, "end": 1.2, "text": "เปิดไลน์ให้หน่อย"}]})
+        with mock.patch.multiple(config, LOCAL_STT_URL=self.URLS, GROQ_API_KEY="", CF_ACCOUNT_ID="",
+                                 CF_API_TOKEN="", CLOUD_API_KEY="", STT_PROVIDER="auto", MOCK_PHONE=False), \
+                mock.patch.object(voice, "_session", return_value=S()):
+            self.assertEqual(voice.transcribe(self.f), "เปิดไลน์ให้หน่อย")
+        self.assertEqual(len(sent), 2)
+        self.assertIn("192.168.1.50:8765/v1/audio/transcriptions", sent[1][0])
+        self.assertEqual(sent[1][1]["language"], "th")
+        self.assertEqual(voice._last["engine"], "คอม (Whisper)")
+        self.assertNotIn("local", voice._off)
+        # ประโยคถัดไป: ลองที่อยู่ที่เพิ่งใช้ได้ก่อน (ไม่ต้องรอ Tailscale ที่ปิดอยู่ทุกครั้ง)
+        sent.clear()
+        with mock.patch.multiple(config, LOCAL_STT_URL=self.URLS, GROQ_API_KEY="", CF_ACCOUNT_ID="",
+                                 CF_API_TOKEN="", CLOUD_API_KEY="", STT_PROVIDER="auto", MOCK_PHONE=False), \
+                mock.patch.object(voice, "_session", return_value=S()):
+            self.assertEqual(voice.transcribe(self.f), "เปิดไลน์ให้หน่อย")
+        self.assertEqual(len(sent), 1)
+        self.assertIn("192.168.1.50", sent[0][0])
+
+    def test_pc_off_falls_back_to_groq_and_pauses(self):
+        import requests
+        import voice
+        hits = []
+
+        class S:
+            def post(_s, url, **kw):
+                hits.append(url)
+                if "8765" in url:
+                    raise requests.ConnectTimeout("คอมปิด")
+                return _CloudResp(200, {"text": "เปิดเพลง", "segments": []})
+        with mock.patch.multiple(config, LOCAL_STT_URL=self.URLS, GROQ_API_KEY="g", CF_ACCOUNT_ID="",
+                                 CF_API_TOKEN="", CLOUD_API_KEY="", STT_PROVIDER="auto", MOCK_PHONE=False), \
+                mock.patch.object(voice, "_session", return_value=S()):
+            self.assertEqual(voice.transcribe(self.f), "เปิดเพลง")
+            self.assertEqual(voice._last["engine"], "Groq")
+            self.assertEqual(voice.stt_chain(), ["groq"])           # คอมพักชั่วคราว ไม่รอหมดเวลาทุกประโยค
+            hits.clear()
+            self.assertEqual(voice.transcribe(self.f), "เปิดเพลง")
+            self.assertEqual(len(hits), 1)
+
+
 class TestAutoAllowPerm(unittest.TestCase):
     def _e(self, text, x=10, y=10):
         return {"text": text, "desc": "", "click": True, "edit": False, "x": x, "y": y, "id": "", "box": (0, 0, 0, 0)}
@@ -3480,6 +3587,7 @@ class TestCfCheck(unittest.TestCase):
 class TestPerf(unittest.TestCase):
     def test_record_and_summary(self):
         import perf
+        isolation.fresh_runtime(self)      # เดิม mark_ignored() จากเทสต์อื่นทำให้คำสั่งแรกไม่ถูกนับ
         for p in ("perf.jsonl", "mic.jsonl", "app_test.json"):
             try:
                 os.remove(os.path.join(config.DATA_DIR, p))

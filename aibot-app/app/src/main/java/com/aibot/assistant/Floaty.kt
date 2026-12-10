@@ -76,7 +76,7 @@ object Floaty {
         val size = Ui.dp(c, 58)
         val b = android.widget.ImageView(c).apply {
             setImageResource(R.drawable.ic_launcher)                        // ปุ่มลอย = โลโก้แบบ B
-            contentDescription = "ผู้ช่วย AI"
+            contentDescription = "Hey AI"
             clipToOutline = true
             outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
@@ -212,12 +212,12 @@ object Floaty {
         val card = Ui.card(c, 12, 20).apply { elevation = Ui.dpf(c, 12f) }
         // หัว: ชื่อ · ไมค์ · เปิดแอป · ปิด
         val head = Ui.row(c)
-        head.addView(Ui.text(c, "🤖 ผู้ช่วย AI", 15f, true), Ui.lp(0, weight = 1f))
+        head.addView(Ui.text(c, "🤖 Hey AI", 15f, true), Ui.lp(0, weight = 1f))
         val mic = Ui.chip(c, "🎤 ไมค์") {}
         fun paintMic(on: Boolean) {
             lastMic = on
             mic.text = if (on) "ไมค์เปิด" else "ไมค์ปิด"
-            mic.background = Ui.round(if (on) 0x2216A34A else 0x22EF4444, Ui.dpf(c, 16f))
+            mic.background = Ui.round(if (on) Ui.OK_BG else 0x33F87171, Ui.dpf(c, 16f))
         }
         paintMic(micOn(c))
         mic.setOnClickListener {
@@ -231,7 +231,7 @@ object Floaty {
         head.addView(mic, Ui.lpm(c, w = ViewGroup.LayoutParams.WRAP_CONTENT, e = 6))
         head.addView(Ui.chip(c, "↗") {
             closePanel()
-            c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            c.startActivity(Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, "chat").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }, Ui.lpm(c, w = ViewGroup.LayoutParams.WRAP_CONTENT, e = 6))
         head.addView(Ui.chip(c, "✕") { closePanel() }, Ui.lpm(c, w = ViewGroup.LayoutParams.WRAP_CONTENT))
         card.addView(head)
@@ -291,7 +291,7 @@ object Floaty {
             val user = m.role == "user"
             val t = Ui.text(c, m.text.take(400), 13.5f, false, if (user) Color.WHITE else Ui.TEXT, keepEmoji = true).apply {
                 setPadding(Ui.dp(c, 10), Ui.dp(c, 6), Ui.dp(c, 10), Ui.dp(c, 6))
-                background = Ui.round(if (user) Ui.P500 else Ui.P50, Ui.dpf(c, 14f))
+                background = Ui.round(if (user) Ui.P500 else Ui.SURFACE2, Ui.dpf(c, 14f))
             }
             val row = LinearLayout(c).apply { gravity = if (user) Gravity.END else Gravity.START }
             row.addView(t, Ui.lpm(c, w = ViewGroup.LayoutParams.WRAP_CONTENT))

@@ -438,6 +438,9 @@ def handle_text(text, ctx=None):
     if not t:
         return None
     st = getattr(ctx, "notify", None)
+    if not config.ENABLE_PLUGINS and (_NEW.match(t) or _EDIT.match(t)):
+        return ("🔒 การให้ผู้ช่วยเขียนความสามารถใหม่เองปิดอยู่ (เพื่อความปลอดภัย)\n"
+                "เปิดได้ที่ ตั้งค่า → ขั้นสูง → \"ให้ผู้ช่วยเขียนความสามารถใหม่เอง\"")
     m = _NEW.match(t)
     if m:
         return create(m.group("s"), ctx, status=st)

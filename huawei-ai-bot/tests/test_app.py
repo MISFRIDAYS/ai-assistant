@@ -16,6 +16,8 @@ os.environ.setdefault("HUMAN_TYPING", "0")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # tests/ → isolation.py
+import isolation  # noqa: E402
 config.DATA_DIR = tempfile.mkdtemp()
 import android_shim  # noqa: E402
 
@@ -484,6 +486,9 @@ class TestDevice(unittest.TestCase):
 
 
 class TestSocial(unittest.TestCase):
+    def setUp(self):
+        isolation.fresh_memory(self)       # "แม่คุยแอปไหน" จากเทสต์อื่นห้ามติดมา
+
     def test_routing(self):
         import social
         with mock.patch.object(social, "call", return_value="C") as c, \
@@ -700,6 +705,9 @@ class TestPlugins(unittest.TestCase):
         import plugins
         self.p = mock.patch.object(plugins, "DIR", tempfile.mkdtemp())
         self.p.start()
+        on = mock.patch.object(plugins.config, "ENABLE_PLUGINS", True)   # ค่าเริ่มต้นปิดไว้ → เปิดเพื่อทดสอบ
+        on.start()
+        self.addCleanup(on.stop)
         plugins._loaded.clear()
 
     def tearDown(self):

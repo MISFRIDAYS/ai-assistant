@@ -26,7 +26,7 @@ abstract class PageActivity : Activity() {
 
     protected fun page(title: String, subtitle: String) {
         Ui.statusBar(this)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.P50) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = Ui.pageBg() }
         root.addView(Ui.header(this, title, subtitle))
         val sv = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
         box = Ui.col(this, 16)
@@ -57,9 +57,9 @@ class SetupActivity : PageActivity() {
 
     private fun item(ok: Boolean, emoji: String, title: String, desc: String, action: () -> Unit) {
         val card = Ui.card(this, 14, 20)
-        if (!ok) card.background = Ui.round(Ui.WHITE, Ui.dpf(this, 22f), Ui.P500, Ui.dp(this, 2))   // ข้อที่ยังไม่เปิด = เด่น
+        if (!ok) card.background = Ui.round(Ui.SURFACE, Ui.dpf(this, 22f), Ui.P500, Ui.dp(this, 2))   // ข้อที่ยังไม่เปิด = เด่น
         val r = Ui.row(this)
-        val ic = Ui.iconTile(this, emoji, 48, if (ok) Ui.OK else Ui.P700, if (ok) 0xFFE9F7EF.toInt() else Ui.P100)
+        val ic = Ui.iconTile(this, emoji, 48, if (ok) Ui.OK else Ui.P700, if (ok) Ui.OK_BG else Ui.P100)
         r.addView(ic, LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)).apply { marginEnd = Ui.dp(this@SetupActivity, 14) })
         val tc = Ui.col(this, 0)
         tc.addView(Ui.text(this, title, 15.5f, true))
@@ -92,20 +92,20 @@ class SetupActivity : PageActivity() {
         val m = (Build.MANUFACTURER ?: "").lowercase()
         return when {
             "huawei" in m || "honor" in m ->
-                "Huawei: ตั้งค่า > แบตเตอรี่ > การเปิดแอป > ผู้ช่วย AI → ปิดจัดการอัตโนมัติ เปิดทั้ง 3 ข้อ"
+                "Huawei: ตั้งค่า > แบตเตอรี่ > การเปิดแอป > Hey AI → ปิดจัดการอัตโนมัติ เปิดทั้ง 3 ข้อ"
             "samsung" in m ->
-                "Samsung: ข้อมูลแอป ผู้ช่วย AI > แบตเตอรี่ > ไม่จำกัด · และ ตั้งค่า > การดูแลอุปกรณ์ > แบตเตอรี่ > " +
-                    "การจำกัดการใช้งานเบื้องหลัง > แอปที่ไม่หลับ > เพิ่ม ผู้ช่วย AI"
+                "Samsung: ข้อมูลแอป Hey AI > แบตเตอรี่ > ไม่จำกัด · และ ตั้งค่า > การดูแลอุปกรณ์ > แบตเตอรี่ > " +
+                    "การจำกัดการใช้งานเบื้องหลัง > แอปที่ไม่หลับ > เพิ่ม Hey AI"
             "xiaomi" in m || "redmi" in m || "poco" in m ->
-                "Xiaomi/Redmi: ข้อมูลแอป ผู้ช่วย AI > ประหยัดแบตเตอรี่ > ไม่จำกัด · เปิด 'เริ่มอัตโนมัติ' · " +
+                "Xiaomi/Redmi: ข้อมูลแอป Hey AI > ประหยัดแบตเตอรี่ > ไม่จำกัด · เปิด 'เริ่มอัตโนมัติ' · " +
                     "แล้วเปิดหน้าแอปล่าสุด กดค้างที่แอป → กดรูปกุญแจ (ล็อกไว้)"
             "vivo" in m || "iqoo" in m ->
-                "Vivo: ตั้งค่า > แบตเตอรี่ > การใช้พลังงานเบื้องหลังสูง > เปิด ผู้ช่วย AI · " +
-                    "และ ตั้งค่า > แอป > เริ่มอัตโนมัติ > เปิด ผู้ช่วย AI"
+                "Vivo: ตั้งค่า > แบตเตอรี่ > การใช้พลังงานเบื้องหลังสูง > เปิด Hey AI · " +
+                    "และ ตั้งค่า > แอป > เริ่มอัตโนมัติ > เปิด Hey AI"
             "oppo" in m || "realme" in m || "oneplus" in m ->
-                "Oppo/realme: ข้อมูลแอป ผู้ช่วย AI > การใช้แบตเตอรี่ > อนุญาตกิจกรรมเบื้องหลัง + อนุญาตเริ่มอัตโนมัติ · " +
+                "Oppo/realme: ข้อมูลแอป Hey AI > การใช้แบตเตอรี่ > อนุญาตกิจกรรมเบื้องหลัง + อนุญาตเริ่มอัตโนมัติ · " +
                     "แล้วล็อกแอปในหน้าแอปล่าสุด"
-            else -> "ตั้งค่า > แบตเตอรี่ (หรือข้อมูลแอป ผู้ช่วย AI > แบตเตอรี่) → ตั้งเป็น 'ไม่จำกัด' / ไม่ปรับให้เหมาะสม"
+            else -> "ตั้งค่า > แบตเตอรี่ (หรือข้อมูลแอป Hey AI > แบตเตอรี่) → ตั้งเป็น 'ไม่จำกัด' / ไม่ปรับให้เหมาะสม"
         }
     }
     private fun runtimeOk(vararg p: String) = p.all { checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
@@ -151,8 +151,8 @@ class SetupActivity : PageActivity() {
 
         section("จำเป็น")
         item(s.optBoolean("a11y"), "📱", "คุมหน้าจอ (Accessibility)",
-            "อ่านจอ แตะ พิมพ์ ปัดแทนคุณ — หน้าถัดไปเลื่อนลงล่างสุด → 'ผู้ช่วย AI — ควบคุมหน้าจอ' → เปิด\n(ห้ามเปิด ScreenReader)" +
-                (if (Build.VERSION.SDK_INT >= 33) "\nถ้าปุ่มเป็นสีเทา: ข้อมูลแอป ผู้ช่วย AI → ⋮ มุมขวาบน → อนุญาตการตั้งค่าที่ถูกจำกัด แล้วกลับมาเปิดใหม่" else "")) {
+            "อ่านจอ แตะ พิมพ์ ปัดแทนคุณ — หน้าถัดไปเลื่อนลงล่างสุด → 'Hey AI — ควบคุมหน้าจอ' → เปิด\n(ห้ามเปิด ScreenReader)" +
+                (if (Build.VERSION.SDK_INT >= 33) "\nถ้าปุ่มเป็นสีเทา: ข้อมูลแอป Hey AI → ⋮ มุมขวาบน → อนุญาตการตั้งค่าที่ถูกจำกัด แล้วกลับมาเปิดใหม่" else "")) {
             open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         if (!tester) item(s.optBoolean("notif"), "🔔", "อ่านและตอบแจ้งเตือน", "อ่าน LINE/IG/Messenger และตอบกลับจากแจ้งเตือนได้ทันที") {
@@ -175,7 +175,7 @@ class SetupActivity : PageActivity() {
         }
         section("พิมพ์ได้ทุกแอป")
         item(BotIme.enabled(this), "⌨️", "คีย์บอร์ดผู้ช่วย (เปิดใช้ในระบบ)",
-            "ให้ผู้ช่วยพิมพ์ในแอปที่ปกติพิมพ์ให้ไม่ได้ (เช่น บันทึก Huawei) — หน้าถัดไปเปิด 'คีย์บอร์ดผู้ช่วย AI'\n(ไม่ต้องตั้งเป็นคีย์บอร์ดหลัก ใช้คีย์บอร์ดเดิมพิมพ์ตามปกติได้)") {
+            "ให้ผู้ช่วยพิมพ์ในแอปที่ปกติพิมพ์ให้ไม่ได้ (เช่น บันทึก Huawei) — หน้าถัดไปเปิด 'คีย์บอร์ด Hey AI'\n(ไม่ต้องตั้งเป็นคีย์บอร์ดหลัก ใช้คีย์บอร์ดเดิมพิมพ์ตามปกติได้)") {
             open(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         }
         item(BotIme.canSwitch(this), "🔑", "สลับคีย์บอร์ดเองได้ (ตั้งครั้งเดียวจากคอม)",
@@ -273,13 +273,15 @@ class SettingsActivity : PageActivity() {
                 Popups.Field("OLLAMA_VISION_MODEL", "รุ่นที่ดูรูปได้ (ว่างได้ · เช่น qwen3.5:9b, gemma4:12b)", hint = ""),
                 Popups.Field("OLLAMA_API_KEY", "คีย์ Ollama Cloud (ว่างได้ · ใช้เมื่อที่อยู่เป็น https://ollama.com)", secret = true))),
         Prov("cloud", "☁️", "Cloud AI (รายเดือน)", "Chutes / NanoGPT / Synthetic · ฉลาด ดูรูปได้ สั่งงานได้ ไม่ต้องเปิดคอม",
-            listOf(Popups.Field("CLOUD_API_KEY", "คีย์ (NanoGPT / Chutes / Synthetic)", secret = true),
-                Popups.Field("CLOUD_MODEL", "รุ่นหลัก (ว่าง = Qwen3.5 397B แนะนำ)", hint = "Qwen/Qwen3.5-397B-A17B-TEE"),
-                Popups.Field("CLOUD_MODEL_BACKUP", "รุ่นสำรอง (ว่าง = Kimi K3)", hint = "moonshotai/Kimi-K3-TEE"),
-                Popups.Field("CLOUD_BASE_URL", "ที่อยู่ API (ว่าง = Chutes · NanoGPT ใส่ https://nano-gpt.com/api/v1)", hint = "https://nano-gpt.com/api/v1"))),
+            listOf(Popups.Field("CLOUD_API_KEY", "คีย์ (NanoGPT: sk-nano-… / Chutes / Synthetic)", secret = true),
+                Popups.Field("CLOUD_BASE_URL", "ผู้ให้บริการ: พิมพ์ nano = NanoGPT · ว่าง = เดาจากคีย์ (sk-nano → NanoGPT, อื่นๆ → Chutes)", hint = "nano"),
+                Popups.Field("CLOUD_MODEL", "รุ่นหลัก (ว่าง = แนะนำ: NanoGPT → kimi-k2.5 · Chutes → Qwen3.5 397B)", hint = ""),
+                Popups.Field("CLOUD_MODEL_BACKUP", "รุ่นสำรอง (ว่าง = แนะนำ: NanoGPT → qwen3.5-397b · Chutes → Kimi K3)", hint = ""))),
     )
     private lateinit var env: LinkedHashMap<String, String>
     private var dirty = false
+    private var showAdv = false
+    private var moreAi = false
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -304,6 +306,25 @@ class SettingsActivity : PageActivity() {
     }
 
     private fun required(p: Prov) = p.fields.first().key
+
+    /** ที่อยู่ Cloud AI แบบไหนก็ได้ → แบบที่ใช้ได้ (เหมือน config._clean_base_url) · ว่าง = ให้บอทเดาจากคีย์ */
+    private fun cleanCloudUrl(raw: String?): String {
+        var u = (raw ?: "").trim().trim('"', '\'').trim()
+        if (u.isEmpty() || u.startsWith("sk-", true) || u.startsWith("sk_", true)) return ""
+        val host = u.substringAfter("//").substringBefore("/").lowercase()
+        if ("nano" in host) return "https://nano-gpt.com/api/v1"
+        if ("chutes" in host) return ""
+        if (" " in u || "." !in u) return ""
+        for (t in listOf("/chat/completions", "/completions")) if (u.trimEnd('/').endsWith(t, true)) u = u.trimEnd('/').dropLast(t.length)
+        if (!u.startsWith("http://", true) && !u.startsWith("https://", true)) u = "https://" + u.trimStart('/')
+        return u.trimEnd('/')
+    }
+
+    private fun isNano(): Boolean {
+        val k = env["CLOUD_API_KEY"] ?: return false
+        val u = env["CLOUD_BASE_URL"] ?: ""
+        return k.isNotBlank() && ("nano" in u.lowercase() || (u.isBlank() && k.trim().startsWith("sk-nano")))
+    }
     private fun enabled(p: Prov) = !env[required(p)].isNullOrBlank()
 
     private fun setOn(p: Prov, on: Boolean) {
@@ -320,12 +341,67 @@ class SettingsActivity : PageActivity() {
     private fun askKeys(p: Prov, then: (Boolean) -> Unit) {
         val fs = p.fields.map { it.copy(value = env[it.key] ?: env["_OFF_${it.key}"] ?: "") }
         Popups.form(this, p.emoji, "เปิดใช้ ${p.name}", p.desc, fs, onCancel = { then(false) }) { vals ->
-            if (vals[required(p)].isNullOrBlank()) { Popups.snack(this, "ต้องใส่ ${p.fields.first().label}"); then(false); return@form }
-            vals.forEach { (k, v) -> put(k, v) }
+            if (p.id != "cloud" && vals[required(p)].isNullOrBlank()) { Popups.snack(this, "ต้องใส่ ${p.fields.first().label}"); then(false); return@form }
+            if (p.id == "cloud") {
+                val v = HashMap(vals.mapValues { it.value?.trim()?.trim('"', '\'')?.trim() ?: "" })
+                if (!looksKey(v["CLOUD_API_KEY"])) {
+                    // คีย์ไปอยู่ช่องอื่น (เช่น ช่องผู้ให้บริการ) → ย้ายมาให้เอง
+                    val other = v.entries.firstOrNull { it.key != "CLOUD_API_KEY" && looksKey(it.value) &&
+                        (it.value.startsWith("sk-", true) || it.value.length >= 32) }
+                    if (other != null) { v["CLOUD_API_KEY"] = other.value; v[other.key] = "" }
+                }
+                if (!looksKey(v["CLOUD_API_KEY"])) {
+                    val clip = clipKey()
+                    if (clip != null) {
+                        android.app.AlertDialog.Builder(this).setTitle("🔑 เจอคีย์ในคลิปบอร์ด")
+                            .setMessage("${mask(clip)} (${clip.length} ตัวอักษร)\n\nใช้คีย์นี้ไหม?")
+                            .setPositiveButton("ใช้คีย์นี้") { _, _ -> v["CLOUD_API_KEY"] = clip; saveCloud(p, v, then) }
+                            .setNegativeButton("ไม่ใช้") { _, _ -> then(false) }.show()
+                        return@form
+                    }
+                    val cur = v["CLOUD_API_KEY"] ?: ""
+                    Popups.info(this, "🔑", "นี่ไม่ใช่คีย์", "\"${cur.take(20)}\" ไม่ใช่คีย์ API\n\n" +
+                        "• แตะช่องบนสุด (ช่องคีย์) → ลบ \"${cur.take(20)}\" ออกให้หมด → กดค้าง → วาง\n" +
+                        "• คีย์ NanoGPT ขึ้นต้น sk-nano- และยาวมาก\n" +
+                        "• ที่เว็บ nano-gpt.com หน้า API ถ้าคัดลอกไม่ติด ให้สร้างคีย์ใหม่แล้วกดปุ่ม Copy ข้างคีย์ " +
+                        "(แค่คัดลอกไว้ แล้วกดบันทึกในแอป แอปจะหาคีย์จากคลิปบอร์ดให้เอง)")
+                    then(false); return@form
+                }
+                val bad = listOf("CLOUD_MODEL", "CLOUD_MODEL_BACKUP").filter { ' ' in (v[it] ?: "") }
+                if (bad.isNotEmpty()) {
+                    Popups.info(this, "🤖", "ชื่อรุ่นไม่ถูกต้อง", "\"${v[bad[0]]}\" ไม่ใช่ชื่อรุ่นที่ API รับ (ชื่อจริงไม่มีช่องว่าง เช่น moonshotai/kimi-k2.5)\n\n" +
+                        "เว้นช่องรุ่นให้ว่าง = ใช้รุ่นที่แนะนำ")
+                    then(false); return@form
+                }
+                saveCloud(p, v, then); return@form
+            }
+            vals.forEach { (k, v) -> put(k, v?.trim()?.trim('"', '\'')) }
             setOn(p, true); then(true)
             Popups.snack(this, "✅ เปิดใช้ ${p.name} แล้ว")
         }
     }
+
+    private fun saveCloud(p: Prov, v: Map<String, String>, then: (Boolean) -> Unit) {
+        v.forEach { (k, x) -> put(k, if (k == "CLOUD_BASE_URL") cleanCloudUrl(x) else x) }
+        setOn(p, true); then(true)
+        Popups.snack(this, "✅ บันทึกคีย์ ${mask(v["CLOUD_API_KEY"] ?: "")} แล้ว — กด ☁️ ทดสอบ Cloud AI ในหน้าบันทึกได้")
+    }
+
+    /** ดูเป็นคีย์ API ไหม: ขึ้นต้น sk- หรือยาว ≥20 ไม่มีช่องว่าง/จุด (กันพิมพ์ชื่อบริการ เช่น "NanoGPT") */
+    private fun looksKey(s: String?): Boolean {
+        val k = s?.trim() ?: return false
+        if (k.length < 20 || ' ' in k || '\n' in k) return false
+        return k.startsWith("sk-", true) || ('.' !in k && '/' !in k)
+    }
+
+    private fun mask(k: String) = if (k.length > 16) k.take(8) + "…" + k.takeLast(4) else "•".repeat(k.length)
+
+    /** คีย์ที่คัดลอกไว้ (อ่านได้ตอนแอปอยู่หน้าจอ) — ใช้ในเครื่องเท่านั้น */
+    private fun clipKey(): String? = try {
+        val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val t = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()?.trim('"', '\'')?.trim()
+        t?.takeIf { looksKey(it) }
+    } catch (_: Throwable) { null }
 
     private fun applyPreset() {
         fun has(k: String) = !env[k].isNullOrBlank()
@@ -341,12 +417,49 @@ class SettingsActivity : PageActivity() {
         put("LLM_FALLBACK", fb); done.add("สำรอง: $fb")
         val stt = when {
             has("GROQ_API_KEY") -> "groq"; has("CF_API_TOKEN") -> "cloudflare"
-            has("CLOUD_API_KEY") && (env["CLOUD_BASE_URL"] ?: "").contains("nano-gpt") -> "nano"; else -> "auto"
+            isNano() -> "nano"; else -> "auto"
         }
         put("STT_PROVIDER", stt); done.add("ถอดเสียง: $stt")
         put("TTS_ENGINE", "edge"); done.add("เสียงพูด: Microsoft → Google")
         render()
         Popups.info(this, "✨", "ใช้ค่าแนะนำแล้ว", done.joinToString("\n") + "\n\nกดย้อนกลับเพื่อเริ่มผู้ช่วยใหม่")
+    }
+
+    /** Whisper บนคอมที่บ้าน (windows/ติดตั้งWhisper.bat) — ค่าเริ่มต้นใช้ IP เดียวกับ Ollama เปลี่ยนพอร์ตเป็น 8765 */
+    private fun askLocalStt(then: (Boolean) -> Unit) {
+        val guess = env["LOCAL_STT_URL"].takeUnless { it.isNullOrBlank() }
+            ?: (env["OLLAMA_URL"] ?: "").split(",").map { it.trim() }.filter { it.startsWith("http") && !it.contains("ollama.com") }
+                .joinToString(",") { it.replace(Regex(":\\d+.*$"), ":8765") }
+        val fs = listOf(Popups.Field("LOCAL_STT_URL", "ที่อยู่คอม (ใส่ได้หลายที่ คั่นด้วย ,)", guess,
+            hint = "http://100.x.x.x:8765,http://192.168.1.50:8765"))
+        Popups.form(this, "💻", "ถอดเสียงด้วยคอมที่บ้าน",
+            "Whisper บนการ์ดจอ ฟรี ไม่จำกัด — รัน windows/ติดตั้งWhisper.bat บนคอมก่อน · คอมปิดอยู่จะใช้ Groq/Cloudflare แทนเอง",
+            fs, onCancel = { then(false) }) { vals ->
+            val v = vals["LOCAL_STT_URL"]?.trim().orEmpty()
+            if (v.isBlank()) { Popups.snack(this, "ต้องใส่ที่อยู่คอม"); then(false); return@form }
+            put("LOCAL_STT_URL", v)
+            Popups.snack(this, "✅ ใช้คอมถอดเสียงแล้ว"); then(true)
+        }
+    }
+
+    /** เซิร์ฟเวอร์ JARVIS บนคอม (windows/เปิดJARVIS.bat) — ค่าเริ่มต้นใช้ IP เดียวกับ Ollama/Whisper พอร์ต 8766 */
+    private fun askPc() {
+        val guess = env["PC_SERVER_URL"].takeUnless { it.isNullOrBlank() }
+            ?: listOf(env["LOCAL_STT_URL"] ?: "", env["OLLAMA_URL"] ?: "").joinToString(",")
+                .split(",").map { it.trim() }.filter { it.startsWith("http") && !it.contains("ollama.com") }
+                .map { it.replace(Regex(":\\d+.*$"), ":8766") }.distinct().joinToString(",")
+        val fs = listOf(
+            Popups.Field("PC_SERVER_URL", "ที่อยู่คอม (ใส่ได้หลายที่ คั่นด้วย ,)", guess,
+                hint = "http://100.x.x.x:8766,http://192.168.1.50:8766"),
+            Popups.Field("PC_TOKEN", "รหัส (ดูในหน้าต่าง JARVIS บนคอม)", env["PC_TOKEN"] ?: "", secret = true))
+        Popups.form(this, "🖥️", "เชื่อมคอมพิวเตอร์",
+            "รัน windows/ติดตั้งJARVIS.bat บนคอมก่อน แล้วสั่งได้เลย เช่น \"เปิด chrome บนคอม\" \"ล็อกคอม\" \"เสียงคอม 30\"",
+            fs, onCancel = { }) { vals ->
+            val u = vals["PC_SERVER_URL"]?.trim().orEmpty()
+            put("PC_SERVER_URL", u); put("PC_TOKEN", vals["PC_TOKEN"]?.trim())
+            render()
+            Popups.snack(this, if (u.isBlank()) "ยกเลิกการเชื่อมคอมแล้ว" else "✅ เชื่อมคอมแล้ว (มีผลหลังเริ่มผู้ช่วยใหม่)")
+        }
     }
 
     private fun askCloudflare(then: (Boolean) -> Unit) {
@@ -388,7 +501,9 @@ class SettingsActivity : PageActivity() {
         pc.addView(Ui.button(this, "ใช้ค่าแนะนำ", true) { applyPreset() }, Ui.lpm(this, t = 8))
         section("🧠 สมอง AI — ติ๊กเปิดตัวที่จะใช้")
         val primary = env["LLM_PROVIDER"] ?: "claude"
+        val mainAi = setOf("groq", "gemini")                   // ฟรีทั้งคู่ ใช้บน Huawei ได้ · ตัวอื่นซ่อนไว้จนกว่าจะกด/เปิดใช้อยู่
         for (p in provs) {
+            if (p.id !in mainAi && !enabled(p) && !moreAi) continue
             val c = card()
             val on = enabled(p)
             c.addView(switchRow("${p.emoji} ${p.name}", p.desc, on) { sw, want ->
@@ -404,6 +519,10 @@ class SettingsActivity : PageActivity() {
                 c.addView(r, Ui.lpm(this, t = 6))
             }
         }
+        val hiddenAi = provs.filter { it.id !in mainAi && !enabled(it) }
+        if (hiddenAi.isNotEmpty() || moreAi)
+            box.addView(Ui.chip(this, if (moreAi) "▲ ซ่อนสมองอื่น" else "➕ สมองอื่น (" + hiddenAi.joinToString(" · ") { it.name } + ")") {
+                moreAi = !moreAi; render() }, Ui.lpm(this, w = android.view.ViewGroup.LayoutParams.WRAP_CONTENT, b = 10))
         val fbOpts = listOf("none" to "ไม่ใช้สำรอง") + provs.filter { enabled(it) && it.id != primary }.map { it.id to it.name }
         val fc = card()
         fc.addView(Ui.text(this, "🛟 AI สำรอง (เมื่อตัวหลักใช้ไม่ได้)", 15f, true))
@@ -415,21 +534,25 @@ class SettingsActivity : PageActivity() {
         // ---------------------------------------------------------------- เสียง
         section("🎤 เสียง")
         val vc = card()
-        val nanoStt = !env["CLOUD_API_KEY"].isNullOrBlank() && (env["CLOUD_BASE_URL"] ?: "").contains("nano-gpt")
+        val nanoStt = isNano()
         val cfStt = !env["CF_ACCOUNT_ID"].isNullOrBlank() && !env["CF_API_TOKEN"].isNullOrBlank()
-        vc.addView(switchRow("ผู้ช่วยเสียง", "พูด \"เฮ้ย ผู้ช่วย\" สั่งงานได้ (แปลงเสียงด้วย Cloudflare / Groq / NanoGPT)",
+        vc.addView(switchRow("ผู้ช่วยเสียง", "พูด \"เฮ้ย AI\" (หรือ \"เฮ้ยผู้ช่วย\") สั่งงานได้ (แปลงเสียงด้วย Gemini / คอม / Cloudflare / Groq / NanoGPT)",
             env["VOICE_AUTOSTART"] != "0") { sw, on ->
-            if (on && env["GROQ_API_KEY"].isNullOrBlank() && !nanoStt && !cfStt) {
-                askKeys(provs.first { it.id == "groq" }) { ok -> sw.isChecked = ok; if (ok) put("VOICE_AUTOSTART", "1") }
+            if (on && env["GROQ_API_KEY"].isNullOrBlank() && env["GEMINI_API_KEY"].isNullOrBlank() && !nanoStt && !cfStt && env["LOCAL_STT_URL"].isNullOrBlank()) {
+                askKeys(provs.first { it.id == "gemini" }) { ok -> sw.isChecked = ok; if (ok) put("VOICE_AUTOSTART", "1") }
             } else put("VOICE_AUTOSTART", if (on) "1" else "0")
         })
         vc.addView(Ui.text(this, "แปลงเสียงเป็นข้อความด้วย", 13f, true), Ui.lpm(this, t = 8))
         vc.addView(HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            addView(Ui.segmented(this@SettingsActivity, listOf("auto" to "อัตโนมัติ", "cloudflare" to "☁️ Cloudflare (ฟรี)",
-                "groq" to "⚡ Groq (ฟรี)", "nano" to "💎 NanoGPT (~฿0.02/นาที)"), env["STT_PROVIDER"] ?: "auto") { v ->
+            addView(Ui.segmented(this@SettingsActivity, listOf("auto" to "อัตโนมัติ", "gemini" to "✨ Gemini (ฟรี แม่นไทย)",
+                "local" to "💻 คอม (ฟรี ไม่จำกัด)", "cloudflare" to "☁️ Cloudflare (ฟรี)", "groq" to "⚡ Groq (ฟรี)", "nano" to "💎 NanoGPT (~฿0.02/นาที)"),
+                env["STT_PROVIDER"] ?: "auto") { v ->
                 when {
                     v == "nano" && !nanoStt -> Popups.snack(this@SettingsActivity, "ต้องเปิด ☁️ Cloud AI ด้วยคีย์ NanoGPT ก่อน")
+                    v == "gemini" && env["GEMINI_API_KEY"].isNullOrBlank() ->
+                        askKeys(provs.first { it.id == "gemini" }) { ok -> if (ok) { put("STT_PROVIDER", "gemini"); render() } }
+                    v == "local" -> askLocalStt { ok -> if (ok) put("STT_PROVIDER", "local") }
                     v == "cloudflare" -> askCloudflare { ok -> if (ok) put("STT_PROVIDER", "cloudflare") }
                     else -> put("STT_PROVIDER", v)
                 }
@@ -437,6 +560,8 @@ class SettingsActivity : PageActivity() {
         }, Ui.lpm(this, t = 6))
         if (!env["CF_API_TOKEN"].isNullOrBlank())
             vc.addView(Ui.chip(this, "✏️ แก้คีย์ Cloudflare") { askCloudflare { } }, Ui.lpm(this, t = 6))
+        if (!env["LOCAL_STT_URL"].isNullOrBlank())
+            vc.addView(Ui.chip(this, "✏️ แก้ที่อยู่คอม (Whisper)") { askLocalStt { } }, Ui.lpm(this, t = 6))
         vc.addView(switchRow("🫧 ปุ่มลอยเหนือแอปอื่น", "แตะปุ่ม 🤖 เพื่อพิมพ์คุย และเปิด/ปิดไมค์สั่งเสียง ขณะอยู่ในแอปอื่น",
             Floaty.enabled(this)) { sw, on ->
             if (on && !Floaty.allowed(this)) {
@@ -449,14 +574,14 @@ class SettingsActivity : PageActivity() {
             }
             Unit
         })
-        vc.addView(switchRow("ถอดคำสั่งด้วยระบบเสียงของเครื่อง (Google)",
-            if (GoogleStt.available()) "ฟรี แม่นกับภาษาไทย เหมือนปุ่มไมค์ในคีย์บอร์ด"
-            else "เครื่องนี้ไม่มีระบบเสียงของ Google — ใช้ตัวถอดเสียงเดิมอัตโนมัติ",
+        if (GoogleStt.available()) vc.addView(switchRow("ถอดคำสั่งด้วยระบบเสียงของเครื่อง",
+            "ฟรี เหมือนปุ่มไมค์ในคีย์บอร์ด · " + (GoogleStt.providers().firstOrNull()?.substringBefore(" (") ?: "ระบบ")
+                + " · ไม่รับภาษาไทย/ใช้ไม่ได้ → ใช้ตัวถอดเสียงเดิมเอง",
             env["GOOGLE_STT"] != "0") { _, on -> put("GOOGLE_STT", if (on) "1" else "0") })
         vc.addView(switchRow("ฟังตลอด (ไม่ต้องเรียกชื่อ)", "สะดวกแต่อาจได้ยินเสียงรอบข้างผิดได้", env["ALWAYS_LISTEN"] == "1") { _, on ->
             put("ALWAYS_LISTEN", if (on) "1" else "0")
         })
-        vc.addView(switchRow("ต้องเรียก \"เฮ้ยผู้ช่วย\" ทุกคำสั่ง", "ปิด = ตอบแล้วฟังคำสั่งต่อเองอีก 15 วินาที", env["WAKE_EACH_TIME"] == "1") { _, on ->
+        vc.addView(switchRow("ต้องเรียก \"เฮ้ย AI\" ทุกคำสั่ง", "ปิด = ตอบแล้วฟังคำสั่งต่อเองอีก 15 วินาที", env["WAKE_EACH_TIME"] == "1") { _, on ->
             put("WAKE_EACH_TIME", if (on) "1" else "0")
         })
         vc.addView(Ui.text(this, "ความเข้มงวดในการฟัง (กันเสียงรบกวน)", 13f, true), Ui.lpm(this, t = 8))
@@ -484,10 +609,39 @@ class SettingsActivity : PageActivity() {
             env["VISION_MODE"] != "0") { _, on -> put("VISION_MODE", if (on) "1" else "0") })
         autoCard.addView(switchRow("ส่งข้อความได้เลย", "ส่ง/โพสต์/แชร์ตามที่สั่ง ไม่ต้องกดยืนยัน",
             env["AUTO_SEND"] != "0") { _, on -> put("AUTO_SEND", if (on) "1" else "0") })
-        autoCard.addView(switchRow("โทรได้เลย", "สั่งโทรหาใคร โทรทันทีไม่ต้องกดยืนยัน",
+        if (env["DEVICE_PROFILE"] == "none") autoCard.addView(switchRow("โทรได้เลย", "สั่งโทรหาใคร โทรทันทีไม่ต้องกดยืนยัน",
             env["AUTO_CALL"] == "1") { _, on -> put("AUTO_CALL", if (on) "1" else "0") })
         autoCard.addView(Ui.text(this, "จ่ายเงิน/โอน/ซื้อ/ลบ ยังถามก่อนเสมอ เพื่อความปลอดภัย", 12.5f, false, Ui.SUB), Ui.lpm(this, t = 4))
 
+        // ---------------------------------------------------------------- อัปเดต
+        section("🔄 อัปเดตแอป (ไม่ต้องถอน)")
+        val uc = card()
+        uc.addView(Ui.text(this, "ดึงเวอร์ชันใหม่จาก GitHub Releases แล้วติดตั้งทับ — คีย์/ความจำ/การตั้งค่าอยู่ครบ", 13f))
+        uc.addView(Ui.button(this, "📝 ตั้งค่า repo GitHub") {
+            Popups.form(this, "🔄", "อัปเดตจาก GitHub", "repo Private ต้องใส่ token (สร้างที่ GitHub → Settings → Developer settings → Fine-grained token → สิทธิ์ Contents: Read)",
+                listOf(Popups.Field("UPDATE_REPO", "ชื่อ repo", env["UPDATE_REPO"] ?: "", hint = "ชื่อบัญชี/ai-assistant"),
+                    Popups.Field("UPDATE_TOKEN", "token (ว่างได้ถ้า repo Public)", env["UPDATE_TOKEN"] ?: "", true))) { v ->
+                v.forEach { (k, x) -> put(k, x) }
+            }
+        }, Ui.lpm(this, t = 8))
+        uc.addView(Ui.button(this, "🔍 ตรวจเวอร์ชันใหม่ตอนนี้") { Env.save(this, env); Updater.check(this, true) }, Ui.lpm(this, t = 6))
+
+        // ---------------------------------------------------------------- การแสดงผล
+        section("✨ การแสดงผล")
+        val prefs = getSharedPreferences("app", MODE_PRIVATE)
+        val dc = card()
+        dc.addView(switchRow("ป๊อปอัปลอย / แผงผู้ช่วย", "แสดงตอนฟัง/ตอบขณะใช้แอปอื่น", prefs.getBoolean("popup", true)) { _, on ->
+            prefs.edit().putBoolean("popup", on).apply()
+        })
+        dc.addView(switchRow("เปิดเครื่องแล้วเริ่มเอง", "", prefs.getBoolean("autostart", true)) { _, on ->
+            prefs.edit().putBoolean("autostart", on).apply()
+        })
+
+        // ---------------------------------------------------------------- ขั้นสูง (พับไว้ — ฟีเจอร์ที่ไม่ได้ใช้ทุกวัน)
+        box.addView(Ui.button(this, if (showAdv) "▲ ซ่อนการตั้งค่าขั้นสูง" else "⚙️ ขั้นสูง: ปฏิทิน · Telegram · ความคิด · ซ่อมตัวเอง · ฯลฯ") {
+            showAdv = !showAdv; render()
+        }, Ui.lpm(this, t = 14))
+        if (showAdv) {
         // ---------------------------------------------------------------- ปฏิทิน
         section("📅 Google Calendar")
         val gc = card()
@@ -505,19 +659,6 @@ class SettingsActivity : PageActivity() {
                 Popups.snack(this, "บันทึกแล้ว — ลองพูด \"ทดสอบปฏิทิน\"")
             }
         }, Ui.lpm(this, t = 8))
-
-        // ---------------------------------------------------------------- อัปเดต
-        section("🔄 อัปเดตแอป (ไม่ต้องถอน)")
-        val uc = card()
-        uc.addView(Ui.text(this, "ดึงเวอร์ชันใหม่จาก GitHub Releases แล้วติดตั้งทับ — คีย์/ความจำ/การตั้งค่าอยู่ครบ", 13f))
-        uc.addView(Ui.button(this, "📝 ตั้งค่า repo GitHub") {
-            Popups.form(this, "🔄", "อัปเดตจาก GitHub", "repo Private ต้องใส่ token (สร้างที่ GitHub → Settings → Developer settings → Fine-grained token → สิทธิ์ Contents: Read)",
-                listOf(Popups.Field("UPDATE_REPO", "ชื่อ repo", env["UPDATE_REPO"] ?: "", hint = "ชื่อบัญชี/ai-assistant"),
-                    Popups.Field("UPDATE_TOKEN", "token (ว่างได้ถ้า repo Public)", env["UPDATE_TOKEN"] ?: "", true))) { v ->
-                v.forEach { (k, x) -> put(k, x) }
-            }
-        }, Ui.lpm(this, t = 8))
-        uc.addView(Ui.button(this, "🔍 ตรวจเวอร์ชันใหม่ตอนนี้") { Env.save(this, env); Updater.check(this, true) }, Ui.lpm(this, t = 6))
 
         // ---------------------------------------------------------------- Telegram
         section("💬 Telegram")
@@ -557,19 +698,25 @@ class SettingsActivity : PageActivity() {
         hc.addView(Ui.segmented(this, listOf("ask" to "ถามก่อนแก้", "auto" to "แก้เองอัตโนมัติ", "off" to "ปิด"),
             env["SELF_REPAIR"] ?: "ask") { put("SELF_REPAIR", it) }, Ui.lpm(this, t = 6))
 
-        // ---------------------------------------------------------------- การแสดงผล
-        section("✨ การแสดงผล")
-        val prefs = getSharedPreferences("app", MODE_PRIVATE)
-        val dc = card()
-        dc.addView(switchRow("ป๊อปอัปลอย / แผงผู้ช่วย", "แสดงตอนฟัง/ตอบขณะใช้แอปอื่น", prefs.getBoolean("popup", true)) { _, on ->
-            prefs.edit().putBoolean("popup", on).apply()
-        })
-        dc.addView(switchRow("เปิดเครื่องแล้วเริ่มเอง", "", prefs.getBoolean("autostart", true)) { _, on ->
-            prefs.edit().putBoolean("autostart", on).apply()
-        })
-
-        // ---------------------------------------------------------------- ขั้นสูง
-        section("⚙️ ขั้นสูง")
+        // ---------------------------------------------------------------- ความสามารถที่เสี่ยง
+        section("🧩 เขียนความสามารถใหม่เอง")
+        val pgc = card()
+        pgc.addView(switchRow("ให้ผู้ช่วยเขียนความสามารถใหม่เอง", "สั่ง \"เพิ่มความสามารถ: …\" แล้ว AI เขียนโค้ดเพิ่มเอง (เสี่ยง ปิดไว้ดีกว่า · ที่สร้างไว้แล้วยังใช้ได้)",
+            env["ENABLE_PLUGINS"] == "1") { _, on -> put("ENABLE_PLUGINS", if (on) "1" else "0") })
+        section("📱 รุ่นเครื่อง")
+        val dvc = card()
+        dvc.addView(switchRow("แท็บเล็ต Wi-Fi (MatePad 11.5)", "ซ่อนคำสั่งที่เครื่องไม่มี: โทร/SMS ด้วยซิม · เน็ตมือถือ · ฮอตสปอต · NFC",
+            env["DEVICE_PROFILE"] != "none") { _, on -> put("DEVICE_PROFILE", if (on) null else "none") })
+        section("◈ JARVIS · คอมพิวเตอร์")
+        val jc = card()
+        jc.addView(switchRow("บุคลิก JARVIS", "สุภาพ ฉลาด เรียกคุณว่า \"บอส\" · ปิด = คุยแบบเพื่อนสนิท",
+            (env["PERSONA"] ?: "jarvis") != "friend") { _, on -> put("PERSONA", if (on) "jarvis" else "friend"); Theme.jarvis = on })
+        jc.addView(switchRow("ฉากบูต + ทักทาย", "เปิดแอปแล้วขึ้น SYSTEMS ONLINE และทักทายพร้อมสรุปแบต/นัดถัดไป/สถานะคอม",
+            env["BOOT_ANIM"] != "0") { _, on -> put("BOOT_ANIM", if (on) "1" else "0"); Theme.bootAnim = on })
+        jc.addView(Ui.chip(this, if (env["PC_SERVER_URL"].isNullOrBlank()) "🖥️ เชื่อมคอม (สั่งงาน Windows)" else "✏️ แก้การเชื่อมคอม") {
+            askPc()
+        }, Ui.lpm(this, t = 6))
+        section("⚙️ ไฟล์ตั้งค่า")
         val ac = card()
         ac.addView(Ui.text(this, "วางไฟล์ .env ทั้งไฟล์ (จาก Termux) หรือ KEY=VALUE", 13f, true))
         val paste = Ui.input(this, "KEY=VALUE ทีละบรรทัด", multi = true).apply { minLines = 3 }
@@ -583,6 +730,7 @@ class SettingsActivity : PageActivity() {
             Env.save(this, env); dirty = true; paste.setText(""); render()
             Popups.snack(this, "📋 นำเข้าแล้ว")
         })
+        }
         box.addView(Ui.button(this, "💾 ใช้การตั้งค่า (เริ่มผู้ช่วยใหม่)", true) {
             dirty = false
             Popups.snack(this, "💾 กำลังเริ่มผู้ช่วยใหม่…")
@@ -610,6 +758,11 @@ class LogActivity : PageActivity() {
                 .setNegativeButton("ไม่", null).show()
         }
         add("📊 สรุปผล") { py("สรุปผลทดสอบ") }
+        add("☁️ ทดสอบ Cloud AI") { py("ทดสอบ cloud ai") }
+        add("📱 ตรวจระบบเสียงเครื่อง") {
+            Bridge.toast("🎤 พูดภาษาไทยอะไรก็ได้ 1 ประโยค ภายใน 6 วินาที")
+            py("ตรวจระบบเสียงเครื่อง")
+        }
         add("🔊 ทดสอบเสียง") { py("ทดสอบเสียง") }
         add("🎤 รายงานไมค์") { py("รายงานไมค์") }
         add("♻️ คืนค่าโค้ด") {
@@ -619,8 +772,8 @@ class LogActivity : PageActivity() {
         }
         box.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(r) })
         val card = Ui.card(this, 14, 18)
-        card.background = Ui.round(0xFF1E1433.toInt(), Ui.dpf(this, 18f))
-        tv = Ui.text(this, "กำลังโหลด…", 11f, false, 0xFFE9E3FF.toInt(), keepEmoji = true).apply {
+        card.background = Ui.round(0xFF04061A.toInt(), Ui.dpf(this, 18f), Ui.P200, Ui.dp(this, 1))
+        tv = Ui.text(this, "กำลังโหลด…", 11f, false, 0xFFC7D2FE.toInt(), keepEmoji = true).apply {
             typeface = Typeface.MONOSPACE; setTextIsSelectable(true)
         }
         card.addView(tv)

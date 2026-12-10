@@ -72,7 +72,7 @@ def _wake_only(n):
         wakes = {_norm_t(w) for w in config.WAKE_WORDS}
     except Exception:  # noqa: BLE001
         wakes = set()
-    return n in wakes or (n.endswith("ผู้ช่วย") and len(n) <= 14)
+    return n in wakes or (n.endswith("ผู้ช่วย") and len(n) <= 14) or (n.endswith(("เอไอ", "ai")) and len(n) <= 10)
 
 
 _REPEAT_SHORT = re.compile(r"(.{2,6})\1{3,}")         # คำซ้ำวนๆ "เปิดเปิดเปิดเปิด"
@@ -186,7 +186,7 @@ def _nano_key():
     k = os.environ.get("NANO_API_KEY", "").strip()
     if k:
         return k
-    if config.CLOUD_API_KEY and "nano-gpt" in (config.CLOUD_BASE_URL or ""):
+    if config.CLOUD_API_KEY and config.CLOUD_BASE_URL == config.NANO_URL:
         return config.CLOUD_API_KEY
     return ""
 
@@ -196,7 +196,33 @@ def cf_stt_ready():
     return bool(config.CF_ACCOUNT_ID and config.CF_API_TOKEN)
 
 
-_READY = {"groq": lambda: bool(config.GROQ_API_KEY), "cloudflare": cf_stt_ready, "nano": nano_stt_ready}
+def local_urls():
+    """ที่อยู่ Whisper บนคอม (LOCAL_STT_URL ใส่ได้หลายที่ คั่นด้วย ,) — เติม /v1/audio/transcriptions ให้เอง"""
+    out = []
+    for u in (getattr(config, "LOCAL_STT_URL", "") or "").split(","):
+        u = u.strip().rstrip("/")
+        if not u:
+            continue
+        if not u.startswith("http"):
+            u = "http://" + u
+        if not u.endswith("/audio/transcriptions"):
+            u += "/v1/audio/transcriptions"
+        out.append(u)
+    return out
+
+
+def local_stt_ready():
+    """Whisper บนคอมที่บ้าน (การ์ดจอ) — ฟรี ไม่จำกัด ต้องตั้ง LOCAL_STT_URL (bash set_whisper.sh)"""
+    return bool(local_urls())
+
+
+def gemini_stt_ready():
+    """Gemini (คีย์ฟรีจาก aistudio.google.com) — ภาษาไทยแม่นกว่า Whisper ช้ากว่านิดหน่อย"""
+    return bool(config.GEMINI_API_KEY)
+
+
+_READY = {"local": local_stt_ready, "groq": lambda: bool(config.GROQ_API_KEY), "cloudflare": cf_stt_ready,
+          "nano": nano_stt_ready, "gemini": gemini_stt_ready}
 class _OffMap(dict):
     """ตัวถอดเสียงที่เพิ่งใช้ไม่ได้ (คีย์ผิด/โควตาหมด) → ข้ามชั่วคราว · จำลงไฟล์ด้วย
     (เดิมจำแค่ในหน่วยความจำ → ทุกครั้งที่บอทเริ่มใหม่ ประโยคแรกเสียเวลาลองคีย์ที่รู้ว่าใช้ไม่ได้ซ้ำ)"""
@@ -236,21 +262,21 @@ _off = _OffMap().load()
 
 
 def stt_chain():
-    """ลำดับตัวถอดเสียงที่จะลอง: ตัวที่เลือก → ฟรีก่อน (Groq, Cloudflare) → NanoGPT (จ่ายตามใช้)"""
-    order = ["groq", "cloudflare", "nano"]
+    """ลำดับตัวถอดเสียงที่จะลอง: ตัวที่เลือก → คอมที่บ้าน → Gemini → ฟรีอื่นๆ (Groq, Cloudflare) → NanoGPT (จ่ายตามใช้)"""
+    order = ["local", "gemini", "groq", "cloudflare", "nano"]
     want = config.STT_PROVIDER
     if want in order:
         order.remove(want)
         order.insert(0, want)
     elif not config.GROQ_API_KEY:
-        order = ["cloudflare", "nano", "groq"]
+        order = ["local", "gemini", "cloudflare", "nano", "groq"]
     ready = [e for e in order if _READY[e]()]
     now = time.time()
     return [e for e in ready if _off.get(e, 0) <= now] or ready
 
 
 def stt_engine():
-    """ตัวถอดเสียงหลัก: 'groq' | 'cloudflare' | 'nano' | '' (ไม่มี)"""
+    """ตัวถอดเสียงหลัก: 'local' | 'gemini' | 'groq' | 'cloudflare' | 'nano' | '' (ไม่มี)"""
     c = stt_chain()
     return c[0] if c else ""
 
@@ -295,6 +321,43 @@ def _transcribe_cf(path):
     return _judge(text, [x for x in segs if isinstance(x, dict)], prompt, "Cloudflare")
 
 
+def _transcribe_local(path):
+    """ถอดเสียงด้วย Whisper บนคอมที่บ้าน (windows/whisper_server.py) — รูปแบบเดียวกับ Groq/OpenAI
+    ลองทีละที่อยู่ (Tailscale → Wi-Fi บ้าน) · ต่อไม่ได้ทุกที่ → พักสั้นๆ ไม่ให้ทุกประโยครอจนหมดเวลา"""
+    name = os.path.basename(path)
+    if name.endswith(".oga"):
+        name = name[:-4] + ".ogg"
+    prompt = _stt_prompt()
+    t0 = time.time()
+    last = "ยังไม่ได้ตั้ง LOCAL_STT_URL"
+    urls = local_urls()
+    good = _last.get("local_url")
+    if good in urls:                     # ที่อยู่ที่เพิ่งใช้ได้ลองก่อน (เช่น ปิด Tailscale อยู่ → ไม่ต้องรอ IP 100.x ทุกประโยค)
+        urls.remove(good)
+        urls.insert(0, good)
+    for url in urls:
+        try:
+            with open(path, "rb") as f:
+                r = _session("local").post(
+                    url, files={"file": (name, f)},
+                    data={"model": "whisper", "language": "th", "temperature": "0",
+                          "response_format": "verbose_json", "prompt": prompt},
+                    timeout=(3, config.LOCAL_STT_TIMEOUT))
+        except requests.RequestException as e:
+            last = f"{url.split('/v1/')[0]} ต่อไม่ได้ ({e.__class__.__name__})"
+            continue
+        if r.status_code != 200:
+            last = f"{r.status_code}: {r.text[:200]}"
+            continue
+        data = _json_utf8(r)
+        text = fix_mojibake((data.get("text") or "").strip())
+        _last["stt_time"] = time.time() - t0
+        _last["local_url"] = url
+        return _judge(text, data.get("segments") or [], prompt, "คอม (Whisper)")
+    _off["local"] = time.time() + config.LOCAL_STT_PAUSE
+    raise VoiceError(f"Whisper บนคอม: {last} — ใช้ตัวสำรองไปก่อน")
+
+
 def _transcribe_nano(path):
     """ถอดเสียงด้วย NanoGPT (Whisper-Large-V3) — คิดเงินจากยอดคงเหลือตามความยาวเสียง"""
     name = os.path.basename(path)
@@ -324,6 +387,47 @@ NANO_WAKE_PER_HOUR = int(os.environ.get("NANO_WAKE_PER_HOUR", "40"))   # รอ�
 _nano_wake = []
 
 
+GEMINI_WAKE_PER_HOUR = int(os.environ.get("GEMINI_WAKE_PER_HOUR", "40") or 0)
+_gem_wake = []
+
+
+def gemini_wake_ok():
+    """ตอนรอคำปลุก ใช้ Gemini ได้ไม่เกิน GEMINI_WAKE_PER_HOUR ครั้ง/ชม. (กันเสียงทีวี/คนคุยกินโควตาฟรีรายวันหมด)"""
+    now = time.time()
+    _gem_wake[:] = [t for t in _gem_wake if now - t < 3600]
+    if GEMINI_WAKE_PER_HOUR > 0 and len(_gem_wake) >= GEMINI_WAKE_PER_HOUR:
+        return False
+    _gem_wake.append(now)
+    return True
+
+
+def _transcribe_gemini(path):
+    """ถอดเสียงด้วย Gemini — ใช้ตัวเดียวกับโหมด "ถอดซ้ำแบบแม่น" (gemini_client.transcribe)"""
+    import gemini_client
+    with open(path, "rb") as f:
+        data = f.read()
+    ext = os.path.splitext(path)[1].lower()
+    mime = {".m4a": "audio/mp4", ".mp4": "audio/mp4", ".ogg": "audio/ogg", ".mp3": "audio/mpeg"}.get(ext, "audio/wav")
+    t0 = time.time()
+    try:
+        text = fix_mojibake(gemini_client.transcribe(data, mime=mime, vocab=_vocab()))
+    except Exception as e:  # noqa: BLE001
+        msg = str(e)
+        if "429" in msg or "quota" in msg.lower():
+            _off["gemini"] = time.time() + 15 * 60
+            raise VoiceError("Gemini: โควตาฟรีเต็มชั่วคราว — พัก 15 นาที") from e
+        if any(k in msg for k in ("401", "403", "API_KEY_INVALID", "API key not valid")):
+            _off["gemini"] = time.time() + 6 * 3600
+            raise VoiceError("Gemini: คีย์ไม่ถูกต้อง — แก้ที่ ⚙️ ตั้งค่า → Gemini (พัก 6 ชม.)") from e
+        raise VoiceError(f"Gemini STT: {msg[:160]}") from e
+    _last["engine"], _last["stt_time"] = "Gemini", time.time() - t0
+    if text and is_hallucination(text, f"{config.STT_PROMPT}, {_vocab()}"):
+        print(f"🗑️ Gemini ถอดได้ข้อความแต่งเอง/ท่องรายชื่อ → ทิ้ง: {text[:80]}", flush=True)
+        _last["why"] = "ข้อความแต่งเอง/ภาษาแปลก"
+        return ""
+    return text
+
+
 def nano_wake_ok():
     """ตอนรอคำปลุก (ยังไม่รู้ว่าเรียกผู้ช่วยไหม) ใช้ตัวถอดเสียงที่เสียเงินได้ไม่เกิน NANO_WAKE_PER_HOUR ครั้ง/ชม.
     — ตัวฟรี (Groq/Cloudflare) ไม่จำกัด · คำสั่งหลังเรียกผู้ช่วยแล้วไม่จำกัด"""
@@ -344,10 +448,16 @@ def transcribe(path, wake=False):
     if not chain:
         raise VoiceError("ยังไม่มีตัวแปลงเสียงเป็นข้อความ — ⚙️ ตั้งค่า → 🎤 เสียง → เลือก Cloudflare (ฟรี) "
                          "หรือใส่คีย์ Groq")
-    fn = {"groq": lambda p: _transcribe_groq(p), "cloudflare": _transcribe_cf, "nano": _transcribe_nano}
+    fn = {"local": _transcribe_local, "groq": lambda p: _transcribe_groq(p), "cloudflare": _transcribe_cf,
+          "nano": _transcribe_nano, "gemini": _transcribe_gemini}
     err = None
     retried = False
     for i, eng in enumerate(chain):
+        if eng == "gemini" and wake and not gemini_wake_ok():
+            if i + 1 < len(chain):
+                continue                                  # ครบโควตารอคำปลุก → ให้ตัวถัดไปฟังแทน
+            _last["why"] = "ครบโควตา Gemini ตอนรอคำปลุกชั่วโมงนี้"
+            return ""
         if eng == "nano" and wake and not nano_wake_ok():
             _last["why"] = "ครบโควตาถอดเสียงแบบเสียเงินตอนรอคำปลุกชั่วโมงนี้"
             print("🎚️ ข้าม NanoGPT ตอนรอคำปลุก (ครบโควตาชั่วโมงนี้ ประหยัดเงิน)", flush=True)
@@ -1148,7 +1258,7 @@ def transcribe_pcm(pcm, accurate=False, wake=False):
     t0 = time.time()
     _last["engine"] = "Groq"
     text = transcribe(path, wake=wake)            # เร็ว (~0.5 วิ)
-    if _last.get("engine") in ("NanoGPT", "Cloudflare"):
+    if _last.get("engine") in ("NanoGPT", "Cloudflare", "Gemini"):
         accurate = False                          # NanoGPT = Whisper ตัวใหญ่อยู่แล้ว ไม่ต้องถอดซ้ำ
     if accurate and use_gemini_stt() and needs_accurate(text):
         better = transcribe_accurate(path)        # แม่น (เฉพาะตอนบอกข้อความให้พิมพ์/ส่ง)
@@ -1333,7 +1443,8 @@ def voice_test():
         lines.append("⚠️ ตอนนี้เสียง Microsoft ใช้ไม่ได้ เลยใช้เสียงสำรอง (ฟังแข็ง/ช้ากว่า) — "
                      "ลองใหม่ใน 10 นาที หรือเช็คเน็ต/เวลาเครื่องให้ตรง")
     chain = stt_chain()
-    names = {"groq": "Groq (Whisper large-v3 แม่นสุด)", "cloudflare": "Cloudflare (Whisper turbo ฟรี)",
+    names = {"local": "คอมที่บ้าน (Whisper ฟรี ไม่จำกัด)", "gemini": "Gemini (ฟรีตามโควตา แม่นภาษาไทย)",
+             "groq": "Groq (Whisper large-v3 แม่นสุด)", "cloudflare": "Cloudflare (Whisper turbo ฟรี)",
              "nano": "NanoGPT (Whisper large-v3 จ่ายตามใช้)"}
     lines.append("• ถอดเสียงด้วย: " + (" → ".join(names.get(c, c) for c in chain) or "ยังไม่มี ⚠️"))
     if chain and chain[0] == "cloudflare" and config.GROQ_API_KEY:

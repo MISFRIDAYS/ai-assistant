@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050B14">
+<title>J.A.R.V.I.S</title>
+<style>
+  :root {
+    --bg: #050B14; --bg2: #081627; --cyan: #29E6FF; --blue: #1A8CFF; --dim: #0E3A52;
+    --line: rgba(41, 230, 255, .22); --text: #CFF6FF; --sub: #6FA9BF; --bad: #FF5A6E; --ok: #3DF5B0;
+    --mono: ui-monospace, "Cascadia Mono", "Consolas", "SF Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: radial-gradient(ellipse at 50% 30%, #0B2238 0%, var(--bg) 60%) fixed, var(--bg);
+    color: var(--text); font: 15px/1.45 system-ui, "Segoe UI", "Noto Sans Thai", sans-serif;
+    overflow-x: hidden;
+  }
+  body::before {               /* เส้นสแกนจางๆ */
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: repeating-linear-gradient(0deg, rgba(41,230,255,.035) 0 1px, transparent 1px 3px);
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 28px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .brand { font: 600 18px/1 var(--mono); letter-spacing: .38em; color: var(--cyan); text-shadow: 0 0 12px rgba(41,230,255,.6); }
+  .meta { font: 12px var(--mono); color: var(--sub); text-align: right; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); margin-right: 6px; vertical-align: 1px; }
+  .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+
+  .grid { display: grid; grid-template-columns: 1fr minmax(280px, 420px) 1fr; gap: 16px; margin-top: 16px; align-items: start; }
+  .panel {
+    position: relative; padding: 14px 14px 12px; background: linear-gradient(180deg, rgba(14,58,82,.35), rgba(8,22,39,.55));
+    border: 1px solid var(--line);
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  }
+  .panel h2 { margin: 0 0 10px; font: 600 11px var(--mono); letter-spacing: .25em; color: var(--sub); text-transform: uppercase; }
+  .panel h2::before { content: "◈ "; color: var(--cyan); }
+
+  /* ---------------- arc reactor */
+  .core { display: grid; place-items: center; }
+  .reactor { position: relative; width: min(100%, 380px); aspect-ratio: 1; }
+  .reactor svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .spin { transform-origin: 50% 50%; animation: spin 22s linear infinite; }
+  .spin.r2 { animation-duration: 14s; animation-direction: reverse; }
+  .spin.r3 { animation-duration: 8s; }
+  .busy .spin { animation-duration: 3s; }
+  .busy .spin.r2 { animation-duration: 2s; }
+  .busy .spin.r3 { animation-duration: 1.2s; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .glow { filter: drop-shadow(0 0 6px rgba(41,230,255,.8)); }
+  .pulse { animation: pulse 2.6s ease-in-out infinite; transform-origin: 50% 50%; }
+  @keyframes pulse { 50% { opacity: .55; transform: scale(.94); } }
+  .center-txt { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+  .center-txt b { display: block; font: 600 clamp(20px, 5vw, 30px) var(--mono); color: #EFFFFF; text-shadow: 0 0 14px var(--cyan); }
+  .center-txt span { font: 10px var(--mono); letter-spacing: .16em; color: var(--sub); }
+
+  /* ---------------- gauges */
+  .gauges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .g { text-align: center; }
+  .g svg { width: 100%; max-width: 92px; }
+  .g .v { font: 600 16px var(--mono); }
+  .g .l { font: 10px var(--mono); letter-spacing: .2em; color: var(--sub); }
+  .kv { font: 13px var(--mono); color: var(--sub); display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin-top: 12px; }
+  .kv b { color: var(--text); font-weight: 500; text-align: right; }
+  .procs { list-style: none; padding: 0; margin: 0; font: 13px var(--mono); }
+  .procs li { display: grid; grid-template-columns: 1fr 52px; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px dashed rgba(41,230,255,.12); }
+  .bar { height: 3px; background: var(--dim); grid-column: 1 / -1; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--blue), var(--cyan)); box-shadow: 0 0 6px var(--cyan); }
+
+  /* ---------------- buttons + command */
+  .btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  button {
+    font: 13px var(--mono); color: var(--text); background: rgba(14,58,82,.45); border: 1px solid var(--line);
+    padding: 10px 6px; cursor: pointer; min-height: 44px; letter-spacing: .04em;
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    transition: background .15s, border-color .15s;
+  }
+  button:hover, button:focus-visible { background: rgba(26,140,255,.28); border-color: var(--cyan); outline: none; }
+  button.danger { color: #FFC2CA; border-color: rgba(255,90,110,.35); }
+  .cmd { display: flex; gap: 8px; margin-top: 16px; }
+  .cmd input {
+    flex: 1; min-width: 0; font: 15px var(--mono); color: var(--text); background: rgba(5,11,20,.75);
+    border: 1px solid var(--line); padding: 12px 14px; outline: none;
+  }
+  .cmd input:focus { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan), 0 0 16px rgba(41,230,255,.25); }
+  .cmd button { padding: 0 18px; }
+  .log { margin-top: 12px; font: 13px var(--mono); max-height: 200px; overflow-y: auto; }
+  .log div { padding: 4px 0; border-bottom: 1px dashed rgba(41,230,255,.1); }
+  .log .t { color: var(--sub); margin-right: 8px; }
+  .log .err { color: var(--bad); }
+  .log .me { color: var(--sub); }
+
+  /* ---------------- token dialog */
+  .gate { position: fixed; inset: 0; z-index: 10; display: none; place-items: center; background: rgba(5,11,20,.92); padding: 16px; }
+  .gate.show { display: grid; }
+  .gate .panel { width: min(420px, 100%); }
+  .gate p { color: var(--sub); font-size: 14px; margin: 0 0 12px; }
+
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr; }
+    .core { order: -1; }
+    .reactor { width: min(100%, 300px); }
+  }
+  @media (prefers-reduced-motion: reduce) { .spin, .pulse { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">J.A.R.V.I.S</div>
+    <div class="meta"><span class="dot" id="dot"></span><span id="host">OFFLINE</span><br><span id="clock">--:--:--</span></div>
+  </header>
+
+  <div class="grid">
+    <section class="panel" aria-label="สถานะระบบ">
+      <h2>System</h2>
+      <div class="gauges">
+        <div class="g" id="g-cpu"></div><div class="g" id="g-ram"></div><div class="g" id="g-disk"></div>
+      </div>
+      <div class="kv">
+        <span>BATTERY</span><b id="bat">—</b>
+        <span>UPTIME</span><b id="up">—</b>
+        <span>LINK</span><b id="link">—</b>
+      </div>
+    </section>
+
+    <section class="core" aria-label="แกนผู้ช่วย">
+      <div class="reactor" id="reactor">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <defs>
+            <radialGradient id="cg"><stop offset="0" stop-color="#EFFFFF"/><stop offset=".35" stop-color="#29E6FF"/><stop offset="1" stop-color="#29E6FF" stop-opacity="0"/></radialGradient>
+          </defs>
+          <circle cx="100" cy="100" r="96" fill="none" stroke="#0E3A52" stroke-width="1"/>
+          <g class="spin"><circle cx="100" cy="100" r="90" fill="none" stroke="#29E6FF" stroke-width="1.2" stroke-dasharray="2 6" opacity=".7"/></g>
+          <g class="spin r2 glow"><circle cx="100" cy="100" r="78" fill="none" stroke="#1A8CFF" stroke-width="4" stroke-dasharray="60 22 18 22" opacity=".85"/></g>
+          <g class="spin r3"><circle cx="100" cy="100" r="64" fill="none" stroke="#29E6FF" stroke-width="2" stroke-dasharray="110 40 20 40" opacity=".9"/></g>
+          <g id="ticks"></g>
+          <circle class="pulse" cx="100" cy="100" r="40" fill="url(#cg)" opacity=".85"/>
+          <circle cx="100" cy="100" r="30" fill="none" stroke="#EFFFFF" stroke-width="1.5" opacity=".8"/>
+        </svg>
+        <div class="center-txt"><div><b id="cpu-big">--%</b><span>CPU LOAD</span></div></div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="โปรแกรมที่ใช้เครื่องมากสุด">
+      <h2>Processes</h2>
+      <ul class="procs" id="procs"><li style="color:var(--sub)">กำลังวัด…</li></ul>
+    </section>
+  </div>
+
+  <section class="panel" style="margin-top:16px" aria-label="สั่งงาน">
+    <h2>Command</h2>
+    <div class="btns">
+      <button data-cmd="เปิด chrome">CHROME</button>
+      <button data-cmd="เปิด spotify">SPOTIFY</button>
+      <button data-cmd="เปิด explorer">FILES</button>
+      <button data-api="media" data-body='{"action":"prev"}'>⏮ PREV</button>
+      <button data-api="media" data-body='{"action":"play_pause"}'>⏯ PLAY</button>
+      <button data-api="media" data-body='{"action":"next"}'>⏭ NEXT</button>
+      <button data-api="volume" data-body='{"delta":-10}'>VOL −</button>
+      <button data-api="media" data-body='{"action":"mute"}'>MUTE</button>
+      <button data-api="volume" data-body='{"delta":10}'>VOL +</button>
+      <button data-api="power" data-body='{"action":"lock"}'>🔒 LOCK</button>
+      <button data-api="power" data-body='{"action":"sleep"}' data-ask="พักเครื่องคอมตอนนี้?">SLEEP</button>
+      <button class="danger" data-api="power" data-body='{"action":"shutdown","confirm":true}' data-ask="ปิดคอมตอนนี้เลยไหม? งานที่ยังไม่บันทึกจะหาย">⏻ SHUTDOWN</button>
+    </div>
+    <form class="cmd" id="cmdf" autocomplete="off">
+      <input id="cmd" placeholder="สั่งงาน… เช่น เปิด discord · เสียง 30 · เปิด youtube.com" aria-label="คำสั่ง">
+      <button type="submit">EXEC</button>
+    </form>
+    <div class="log" id="log" aria-live="polite"></div>
+  </section>
+</div>
+
+<div class="gate" id="gate">
+  <form class="panel" id="gatef">
+    <h2>Authorization</h2>
+    <p>ใส่รหัส JARVIS (ดูในหน้าต่าง JARVIS บนคอม หรือไฟล์ jarvis_token.txt)</p>
+    <div class="cmd" style="margin-top:0"><input id="tok" placeholder="รหัส" aria-label="รหัส"><button type="submit">OK</button></div>
+  </form>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const KEY = "jarvis_token";
+  let token = "";
+  try { token = localStorage.getItem(KEY) || ""; } catch (e) {}
+  if (location.hash.length > 1) {
+    token = decodeURIComponent(location.hash.slice(1));
+    try { localStorage.setItem(KEY, token); } catch (e) {}
+    history.replaceState(null, "", location.pathname);
+  }
+
+  // ขีดรอบวง
+  const ticks = $("ticks");
+  for (let i = 0; i < 60; i++) {
+    const a = i * 6 * Math.PI / 180, r1 = i % 5 ? 52 : 48, r2 = 56;
+    const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    l.setAttribute("x1", 100 + r1 * Math.cos(a)); l.setAttribute("y1", 100 + r1 * Math.sin(a));
+    l.setAttribute("x2", 100 + r2 * Math.cos(a)); l.setAttribute("y2", 100 + r2 * Math.sin(a));
+    l.setAttribute("stroke", "#29E6FF"); l.setAttribute("stroke-width", i % 5 ? .6 : 1.4); l.setAttribute("opacity", i % 5 ? .45 : .9);
+    ticks.appendChild(l);
+  }
+
+  function gauge(el, label, v) {
+    const C = 2 * Math.PI * 34, p = Math.max(0, Math.min(100, v || 0));
+    const col = p >= 85 ? "#FF5A6E" : "#29E6FF";
+    el.innerHTML = `<svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="none" stroke="#0E3A52" stroke-width="6"/>
+      <circle cx="40" cy="40" r="34" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="butt"
+        stroke-dasharray="${C * p / 100} ${C}" transform="rotate(-90 40 40)" style="filter:drop-shadow(0 0 4px ${col})"/></svg>
+      <div class="v">${v == null ? "—" : Math.round(p) + "%"}</div><div class="l">${label}</div>`;
+  }
+  gauge($("g-cpu"), "CPU"); gauge($("g-ram"), "RAM"); gauge($("g-disk"), "DISK");
+
+  function say(text, cls) {
+    const d = document.createElement("div");
+    d.innerHTML = `<span class="t">${new Date().toLocaleTimeString("th-TH")}</span>`;
+    const s = document.createElement("span"); s.textContent = text; if (cls) s.className = cls;
+    d.appendChild(s); $("log").prepend(d);
+  }
+
+  async function api(path, body) {
+    const r = await fetch("/api/" + path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { "X-Jarvis-Token": token, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (r.status === 401) { $("gate").classList.add("show"); throw new Error("รหัสไม่ถูกต้อง"); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+    return j;
+  }
+
+  async function run(path, body) {
+    $("reactor").classList.add("busy");
+    try { say((await api(path, body)).text || "OK"); }
+    catch (e) { say(e.message, "err"); }
+    finally { setTimeout(() => $("reactor").classList.remove("busy"), 600); }
+  }
+
+  async function poll() {
+    try {
+      const s = await api("status");
+      $("dot").classList.add("on"); $("host").textContent = (s.host || "PC").toUpperCase();
+      $("cpu-big").textContent = s.cpu + "%";
+      gauge($("g-cpu"), "CPU", s.cpu); gauge($("g-ram"), "RAM", s.ram); gauge($("g-disk"), "DISK", s.disk);
+      $("bat").textContent = s.battery ? `${s.battery.percent}%${s.battery.plugged ? " ⚡" : ""}` : "AC";
+      $("up").textContent = s.uptime_h != null ? s.uptime_h + " h" : "—";
+      $("link").textContent = "ONLINE";
+      const ul = $("procs"); ul.innerHTML = "";
+      (s.top || []).forEach((p) => {
+        const li = document.createElement("li");
+        li.innerHTML = `<span></span><b style="text-align:right">${p.cpu}%</b><div class="bar"><i style="width:${Math.min(100, p.cpu)}%"></i></div>`;
+        li.firstChild.textContent = p.name; ul.appendChild(li);
+      });
+      if (!ul.children.length) ul.innerHTML = '<li style="color:var(--sub)">เครื่องว่าง ไม่มีโปรแกรมกินเครื่อง</li>';
+    } catch (e) {
+      $("dot").classList.remove("on"); $("link").textContent = "OFFLINE";
+    }
+  }
+
+  document.querySelectorAll("button[data-api], button[data-cmd]").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.ask && !confirm(b.dataset.ask)) return;
+    if (b.dataset.cmd) run("command", { text: b.dataset.cmd });
+    else run(b.dataset.api, JSON.parse(b.dataset.body || "{}"));
+  }));
+  $("cmdf").addEventListener("submit", (e) => {
+    e.preventDefault(); const t = $("cmd").value.trim(); if (!t) return;
+    say("› " + t, "me"); $("cmd").value = ""; run("command", { text: t });
+  });
+  $("gatef").addEventListener("submit", (e) => {
+    e.preventDefault(); token = $("tok").value.trim();
+    try { localStorage.setItem(KEY, token); } catch (err) {}
+    $("gate").classList.remove("show"); poll();
+  });
+
+  setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString("th-TH"); }, 1000);
+  if (!token) $("gate").classList.add("show");
+  say("SYSTEMS ONLINE — พร้อมรับคำสั่งครับบอส");
+  poll(); setInterval(poll, 2500);
+})();
+</script>
+</body>
+</html>

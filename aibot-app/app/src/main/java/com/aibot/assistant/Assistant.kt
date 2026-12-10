@@ -31,9 +31,9 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /** จุดสี่สีขยับตามสถานะ (แบบ Google Assistant): ฟัง = เต้นตามเสียงพูด · คิด = หมุนวน · พูด = คลื่น */
-class AssistantDots(c: Context) : View(c) {
+open class AssistantDots(c: Context) : View(c) {
     var state = "idle"
-    private val colors = intArrayOf(Ui.P700, Ui.P500, Ui.PINK, Ui.P300)
+    private val colors = intArrayOf(Ui.CYAN, Ui.P500, Ui.PINK, Ui.P400)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private val start = SystemClock.uptimeMillis()
@@ -87,6 +87,45 @@ class AssistantDots(c: Context) : View(c) {
     }
 }
 
+/** แท่งคลื่นเสียง (หน้า "กำลังฟัง…") สูงต่ำตามความดังไมค์ · mirror = เรียงจากขวาไปซ้าย */
+class SoundBars(c: Context, private val mirror: Boolean = false) : View(c) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private val start = SystemClock.uptimeMillis()
+    private val n = 7
+    private val levels = FloatArray(n)
+    private val base = floatArrayOf(0.35f, 0.6f, 0.9f, 0.55f, 0.8f, 0.45f, 0.25f)
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val t = (SystemClock.uptimeMillis() - start) / 1000f
+        val bw = Ui.dpf(context, 5f)
+        val step = width / n.toFloat()
+        val mic = min(1f, Mic.level / 1500f)
+        val cy = height / 2f
+        for (i in 0 until n) {
+            val k = if (mirror) n - 1 - i else i
+            val wobble = 0.5f + 0.5f * sin(t * 7f + k * 1.3f).toFloat()
+            val target = height * (0.12f + base[k] * (0.25f + 0.75f * mic) * (0.55f + 0.45f * wobble))
+            levels[i] += (target - levels[i]) * 0.3f
+            val h = max(bw, levels[i])
+            val x = step * i + step / 2
+            // ไกลจากไมค์ = จางลง · ไล่สีฟ้า→ม่วง
+            val fade = if (mirror) 1f - i / n.toFloat() * 0.6f else 0.4f + i / n.toFloat() * 0.6f
+            paint.color = if (Theme.jarvis) (if (k % 2 == 0) Hud.CYAN else Hud.BLUE) else if (k % 2 == 0) Ui.CYAN else Ui.PINK
+            paint.alpha = (255 * fade).toInt()
+            rect.set(x - bw / 2, cy - h / 2, x + bw / 2, cy + h / 2)
+            canvas.drawRoundRect(rect, bw / 2, bw / 2, paint)
+        }
+        if (isAttachedToWindow && visibility == VISIBLE) postInvalidateOnAnimation()
+    }
+
+    override fun onVisibilityChanged(changedView: View, v: Int) {
+        super.onVisibilityChanged(changedView, v)
+        if (v == VISIBLE) postInvalidateOnAnimation()
+    }
+}
+
 /** แผงผู้ช่วยลอยด้านล่างจอ (เหนือแอปอื่น) เวลาพูดสั่งงาน */
 object AssistantPanel {
     private val main = Handler(Looper.getMainLooper())
@@ -108,8 +147,8 @@ object AssistantPanel {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             val r = Ui.dpf(c, 30f)
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            background = if (Theme.jarvis) Hud.panel(c, Ui.dpf(c, 10f)) else GradientDrawable().apply {
+                setColor(Ui.SURFACE); setStroke(Ui.dp(c, 1), Ui.GLOW); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             }
             elevation = Ui.dpf(c, 16f)
             setPadding(Ui.dp(c, 22), Ui.dp(c, 10), Ui.dp(c, 22), Ui.dp(c, 18))
@@ -118,7 +157,9 @@ object AssistantPanel {
         panel.addView(View(c).apply { background = Ui.round(Ui.P200, Ui.dpf(c, 3f)) },
             LinearLayout.LayoutParams(Ui.dp(c, 44), Ui.dp(c, 5)).apply { bottomMargin = Ui.dp(c, 10) })
         val head = Ui.row(c)
-        head.addView(Ui.text(c, "✨ ผู้ช่วย AI", 13.5f, true, Ui.P600), Ui.lp(0, weight = 1f))
+        head.addView(if (Theme.jarvis) Ui.text(c, "◈ J.A.R.V.I.S", 13.5f, false, Hud.CYAN).apply {
+            typeface = Hud.MONO; letterSpacing = 0.18f; setShadowLayer(10f, 0f, 0f, Hud.CYAN)
+        } else Ui.text(c, "✨ Hey AI", 13.5f, true, Ui.P600), Ui.lp(0, weight = 1f))
         head.addView(Ui.text(c, "✕", 18f, false, Ui.SUB).apply {
             setPadding(Ui.dp(c, 12), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4))
             setOnClickListener { stopVoice(); hideNow() }
@@ -140,7 +181,7 @@ object AssistantPanel {
             setOnClickListener { openApp(); hideNow() }
         }
         bottom.addView(kb, FrameLayout.LayoutParams(Ui.dp(c, 48), Ui.dp(c, 48), Gravity.START or Gravity.CENTER_VERTICAL))
-        dots = AssistantDots(c).apply {
+        dots = (if (Theme.jarvis) ArcReactor(c) else AssistantDots(c)).apply {
             isClickable = true
             setOnClickListener { Fx.press(this); listenAgain() }
         }
@@ -220,7 +261,7 @@ object AssistantPanel {
         main.removeCallbacks(hideTask)
         dots?.state = state
         when (state) {
-            "listen" -> { hint?.text = "กำลังฟัง… พูดได้เลย"; if (bigText?.text.isNullOrEmpty()) bigText?.text = "สวัสดีครับ มีอะไรให้ช่วยไหม?" }
+            "listen" -> { hint?.text = "กำลังฟัง… พูดได้เลย"; if (bigText?.text.isNullOrEmpty()) bigText?.text = if (Theme.jarvis) "พร้อมรับคำสั่งครับบอส" else "สวัสดีครับ มีอะไรให้ช่วยไหม?" }
             "heard" -> { bigText?.text = text; hint?.text = "" }
             "think" -> { hint?.text = if (text.isBlank()) "กำลังคิด…" else text }
             "speak" -> { bigText?.text = text; hint?.text = "" }
@@ -232,7 +273,7 @@ object AssistantPanel {
 
     private fun openApp() {
         val c = ctx()
-        c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        c.startActivity(Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, "chat").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     private fun listenAgain() {

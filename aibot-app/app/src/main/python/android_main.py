@@ -188,7 +188,7 @@ class AppTG:
     def send_message(self, chat_id, text, **kw):
         Bridge.post("bot", str(text))
         if not _app_visible():
-            Bridge.postNotif(41, "ผู้ช่วย AI", str(text)[:500])
+            Bridge.postNotif(41, "Hey AI", str(text)[:500])
         return {"message_id": int(time.time())}
 
     def edit_message_text(self, chat_id, mid, text, **kw):
@@ -401,7 +401,7 @@ def start_bot():
     def mind_say(text):                                   # ความคิดของผู้ช่วย → แชท + แจ้งเตือน + Telegram
         notify_all(text)
         if not _app_visible():
-            Bridge.postNotif(44, "💭 ผู้ช่วย AI", text)
+            Bridge.postNotif(44, "💭 Hey AI", text)
     mind.start(mind_say)
     import app_brain
     app_brain.start(mind_say)          # รู้จักแอปทั้งเครื่อง + ศึกษาแอปใหม่อัตโนมัติ
@@ -565,7 +565,7 @@ def listen_once():
     if not pcm:
         if mic.silent_for() > 3 or mic.peak < 1:
             raise RuntimeError("ไมค์ได้แต่ความเงียบ — ระบบอาจปิดไมค์ของแอป: ปิดแอปแล้วเปิดใหม่ "
-                               "หรือ ตั้งค่า > แอป > ผู้ช่วย AI > สิทธิ์ > ไมโครโฟน = อนุญาตเสมอ")
+                               "หรือ ตั้งค่า > แอป > Hey AI > สิทธิ์ > ไมโครโฟน = อนุญาตเสมอ")
         raise RuntimeError(f"ไม่ได้ยินเสียงพูด (ดังสุด {mic.peak:.0f} ต้องเกิน {thresh:.0f}) — "
                            "พูดใกล้ไมค์อีกนิด หรือพูดหลังเสียงติ๊ด")
     text = voice.transcribe_pcm(pcm, accurate=True)
@@ -617,6 +617,37 @@ def panel_listen():
             _panel.release()
     threading.Thread(target=run, daemon=True, name="panel").start()
     return True
+
+
+def boot_status():
+    """ฉากบูต JARVIS: ชื่อ/บุคลิก + คอมเชื่อมได้ไหม (JSON) — เรียกจาก Kotlin ตอนเปิดแอป"""
+    import json
+    setup()
+    try:
+        import jarvis
+        return json.dumps(jarvis.boot_status(), ensure_ascii=False)
+    except Exception as e:  # noqa: BLE001
+        log(f"boot_status: {e}")
+        return json.dumps({"pc": None, "persona": "jarvis", "name": ""})
+
+
+def boot_greeting(speak=True):
+    """ข้อความทักทายตอนเปิดแอป · speak=True → พูดออกเสียง (ไม่บ่อยกว่า BOOT_GREET_MIN นาที) คืน "" ถ้ายังไม่ถึงเวลา"""
+    setup()
+    if _cfg().paused():
+        return ""
+    try:
+        import jarvis
+        if not jarvis.should_greet():
+            return ""
+        text = jarvis.greeting()
+        if speak:
+            import voice
+            voice.say(text, wait=False)
+        return text
+    except Exception:  # noqa: BLE001
+        log("boot_greeting:\n" + traceback.format_exc()[-800:])
+        return ""
 
 
 def tool(name, arg=""):
@@ -692,7 +723,7 @@ def tool(name, arg=""):
         if name == "voice_forget":
             import speaker_id
             speaker_id.forget()
-            return "ลืมเสียงแล้ว — ตอนนี้ฟังทุกเสียงที่เรียก \"เฮ้ยผู้ช่วย\""
+            return "ลืมเสียงแล้ว — ตอนนี้ฟังทุกเสียงที่เรียก \"เฮ้ย AI\""
         if name.startswith("ar_"):                           # ตอบกลับอัตโนมัติ
             import autoreply
             if name == "ar_get":

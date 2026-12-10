@@ -9,6 +9,7 @@
 ตัวหลักเต็ม → ลองตัวสำรองทันที (จำไว้ 5 นาที) → ทั้งคู่ไม่ได้ → agent สลับไป AI ฟรี (LLM_FALLBACK)
 """
 import json
+import os
 import re
 import threading
 import time
@@ -40,6 +41,18 @@ def _session():
 
 def base_url():
     return (config.CLOUD_BASE_URL or "https://llm.chutes.ai/v1").rstrip("/")
+
+
+_FIX_URL = "ตั้งค่า → Cloud AI → ✏️ แก้คีย์ → ช่องที่อยู่ ใส่ https://nano-gpt.com/api/v1 (NanoGPT) หรือเว้นว่าง (Chutes)"
+
+
+def _conn_error(e):
+    """ข้อความผิดพลาดตอนต่อเน็ตไม่ได้ ที่บอกได้ว่าต้องแก้อะไร"""
+    if isinstance(e, (requests.exceptions.MissingSchema, requests.exceptions.InvalidSchema,
+                      requests.exceptions.InvalidURL)) or getattr(config, "CLOUD_URL_PROBLEM", ""):
+        why = getattr(config, "CLOUD_URL_PROBLEM", "") or f"ที่อยู่ API ไม่ถูกต้อง: '{base_url()}'"
+        return f"{why} — {_FIX_URL}"
+    return f"เชื่อมต่อ Cloud AI ไม่ได้ ({e.__class__.__name__}) — เช็กเน็ตของแท็บเล็ต"
 
 
 def _headers():
@@ -124,7 +137,7 @@ def _post(body):
                                 timeout=(8, config.CLOUD_TIMEOUT), headers=_headers())
         except requests.RequestException as e:
             _local.s = None
-            raise CloudError(f"busy: เชื่อมต่อ Cloud AI ไม่ได้ ({e.__class__.__name__})") from e
+            raise CloudError("busy: " + _conn_error(e)) from e
         if r.status_code == 200:
             return r
         text = r.text[:300]
@@ -350,9 +363,9 @@ def ping(timeout=8):
     try:
         r = _session().get(base_url() + "/models", timeout=timeout, headers=_headers())
     except requests.RequestException as e:
-        return False, f"เชื่อมต่อไม่ได้ ({e.__class__.__name__})"
+        return False, _conn_error(e)
     if r.status_code in (401, 403):
-        return False, "คีย์ไม่ถูกต้อง"
+        return False, f"คีย์ไม่ถูกต้อง (ที่ {base_url()}) — คีย์ NanoGPT ต้องใช้กับที่อยู่ NanoGPT, คีย์ Chutes กับ Chutes"
     if r.status_code != 200:
         return True, f"เชื่อมต่อได้ (ตรวจรายชื่อรุ่นไม่ได้: {r.status_code})"
     try:
@@ -361,5 +374,49 @@ def ping(timeout=8):
         ids = set()
     miss = [m for m in (config.CLOUD_MODEL, config.CLOUD_MODEL_BACKUP) if m and ids and m not in ids]
     if miss:
-        return True, "เชื่อมต่อได้ แต่ไม่พบรุ่น: " + ", ".join(miss)
-    return True, f"พร้อมใช้งาน ({config.CLOUD_MODEL.split('/')[-1]})"
+        return True, f"เชื่อมต่อได้ ({base_url()}) แต่ไม่พบรุ่น: " + ", ".join(miss)
+    return True, f"พร้อมใช้งาน ({base_url().split('//')[-1].split('/')[0]} · {config.CLOUD_MODEL.split('/')[-1]})"
+
+
+_GET_KEY = ("คัดลอกคีย์จากเว็บ nano-gpt.com (ล็อกอิน → หน้า API · ขึ้นต้น sk-nano-) "
+            "แล้ววางที่ ⚙️ ตั้งค่า → Cloud AI → แก้คีย์")
+
+
+def key_looks_ok(k):
+    """คีย์จริงยาว ไม่มีช่องว่าง (กันพิมพ์ชื่อบริการ เช่น "NanoGPT" ลงช่องคีย์)"""
+    k = (k or "").strip()
+    return len(k) >= 20 and " " not in k
+
+
+def check():
+    """"ทดสอบ Cloud AI": บอกผู้ให้บริการ/ที่อยู่/รุ่นที่ใช้ แล้วลองต่อจริง"""
+    raw = os.environ.get("CLOUD_BASE_URL", "").strip()
+    who = "NanoGPT" if base_url() == config.NANO_URL else ("Chutes" if "chutes" in base_url() else "อื่นๆ")
+    lines = ["☁️ ทดสอบ Cloud AI", f"ผู้ให้บริการ: {who}  ·  ที่อยู่: {base_url()}"]
+    if raw and raw.rstrip("/") != base_url() and not config.CLOUD_URL_PROBLEM:
+        lines.append(f"   (ที่ตั้งไว้ '{raw[:40]}' → ปรับเป็นที่อยู่ด้านบนให้แล้ว)")
+    if config.CLOUD_URL_PROBLEM:
+        lines.append("⚠️ " + config.CLOUD_URL_PROBLEM + " — " + _FIX_URL)
+    lines.append(f"รุ่นหลัก: {config.CLOUD_MODEL}  ·  สำรอง: {config.CLOUD_MODEL_BACKUP}")
+    k = config.CLOUD_API_KEY or ""
+    if not k:
+        lines.append("❌ ยังไม่ได้ใส่คีย์ — " + _GET_KEY)
+        return "\n".join(lines)
+    shown = (k[:8] + "…" + k[-4:]) if len(k) > 16 else "•" * len(k)
+    if not key_looks_ok(k):
+        lines.append(f"❌ คีย์ที่ใส่ไว้ ('{k if len(k) < 20 else shown}', {len(k)} ตัวอักษร) ไม่ใช่คีย์จริง — " + _GET_KEY)
+        return "\n".join(lines)
+    lines.append(f"คีย์: {shown} ({len(k)} ตัวอักษร)")
+    ok, msg = ping()
+    lines.append(("✅ " if ok and "ไม่พบ" not in msg else "❌ ") + "รายชื่อรุ่น: " + msg)
+    if ok:                                      # รายชื่อรุ่นบางเจ้าเปิดให้ดูโดยไม่ต้องใช้คีย์ → ลองถามจริง 1 คำ
+        t0 = time.time()
+        try:
+            r = _post(_body("", [{"role": "user", "content": "ตอบคำว่า OK"}], None, 8, False, config.CLOUD_MODEL))
+            lines.append(f"✅ ลองถามจริงผ่าน ({time.time() - t0:.1f} วินาที)")
+        except CloudError as e:
+            lines.append("❌ ลองถามจริงไม่ผ่าน: " + str(e).replace("busy: ", "")[:250])
+    if not config.GROQ_API_KEY:
+        lines.append("💡 ใส่คีย์ Groq (ฟรี) ไว้สำรอง ตอน Cloud AI ล่มจะยังตอบได้")
+    return "\n".join(lines)
+

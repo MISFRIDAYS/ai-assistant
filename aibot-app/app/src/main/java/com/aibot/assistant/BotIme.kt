@@ -67,13 +67,13 @@ class BotIme : InputMethodService() {
                         Settings.Secure.putString(c.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD, id(c))
                     } catch (e: Exception) { Bridge.log("ime switch: $e"); return false }
                 } else {
-                    // ไม่มีสิทธิ์สลับเอง → เปิดกล่องเลือกคีย์บอร์ดของระบบ แล้วแตะ "คีย์บอร์ดผู้ช่วย AI" ให้
+                    // ไม่มีสิทธิ์สลับเอง → เปิดกล่องเลือกคีย์บอร์ดของระบบ แล้วแตะ "คีย์บอร์ด Hey AI" ให้
                     main.post {
                         try { (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() }
                         catch (_: Exception) {}
                     }
                     Thread.sleep(900)
-                    if (ScreenService.inst?.clickText("คีย์บอร์ดผู้ช่วย AI") != true) return false
+                    if (ScreenService.inst?.clickText("คีย์บอร์ด Hey AI") != true) return false
                     viaPicker = true
                 }
             }

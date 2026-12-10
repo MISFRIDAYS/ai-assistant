@@ -946,8 +946,9 @@ def _obj(props=None, required=None):
 TOOLS = {
     "battery_status": (battery_status, "ดูสถานะแบตเตอรี่ (เปอร์เซ็นต์ ชาร์จอยู่ไหม อุณหภูมิ)", _obj(), False),
     "device_info": (device_info, "ดูข้อมูลเครื่อง รุ่น เวอร์ชัน Android/EMUI พื้นที่เก็บข้อมูล", _obj(), False),
-    "get_location": (get_location, "ดูพิกัด GPS ปัจจุบันของมือถือ",
-                     _obj({"provider": {"type": "string", "enum": ["network", "gps", "passive"]}}), False),
+    "get_location": (get_location, "ดูตำแหน่งปัจจุบันของเครื่อง (จาก Wi-Fi)",
+                     _obj({"provider": {"type": "string", "enum": ["network", "passive"]
+                                        + ([] if config.NO_SIM else ["gps"])}}), False),
     "wifi_info": (wifi_info, "ดูข้อมูล Wi-Fi ที่เชื่อมต่ออยู่", _obj(), False),
     "list_sms": (list_sms, "อ่าน SMS ล่าสุด",
                  _obj({"limit": {"type": "integer"}, "box": {"type": "string", "enum": ["inbox", "sent", "all"]}}), False),
@@ -1029,6 +1030,9 @@ import app_tasks  # noqa: E402
 TOOLS.update(app_tasks.TOOLS)
 import media  # noqa: E402
 TOOLS.update(media.TOOLS)
+import pc_tools  # noqa: E402  (สั่งงานคอม Windows ผ่านเซิร์ฟเวอร์ JARVIS)
+if pc_tools.enabled():
+    TOOLS.update(pc_tools.TOOLS)
 
 if config.ENABLE_ADB:
     TOOLS.update(screen_tools.TOOLS)
@@ -1050,6 +1054,8 @@ CORE_TOOLS = [
     "open_app", "close_app", "read_screen", "tap_text", "type_text", "swipe", "screen_task",
     "wifi", "bluetooth", "remember", "schedule", "remind_me", "set_alarm", "set_timer", "send_to_app", "send_dm",
 ]
+if pc_tools.enabled():
+    CORE_TOOLS += pc_tools.PC_TOOL_NAMES
 
 
 # สำหรับโมเดลบนคอม (Ollama): ส่งเครื่องมือหลัก + กลุ่มที่เกี่ยวกับข้อความ → เลือกแม่นขึ้น ประมวลผลเร็วขึ้น
@@ -1069,8 +1075,6 @@ LOCAL_GROUPS = [
       "อัดจอ", "บันทึกหน้าจอ"),
      ["airplane_mode", "mobile_data", "rotate_screen", "lock_screen", "screen_timeout", "open_panel", "recent_apps",
       "switch_last_app", "press_button", "do_not_disturb", "screen_record"]),
-    (("นาฬิกา", "ชีพจร", "หัวใจ", "ก้าว", "นอน", "หลับ", "สุขภาพ", "ออกซิเจน", "watch"),
-     ["watch_health", "watch_notify", "watch_menu"]),
     (("คลิปบอร์ด", "คัดลอก", "ก๊อป", "copy", "วาง"), ["get_clipboard", "set_clipboard"]),
     (("เตือน", "ตั้งเวลา", "จับเวลา", "ปลุก", "ทุกวัน", "ทุกเช้า", "ทุกคืน", "งานที่ตั้ง", "ยกเลิก"),
      ["schedule", "list_schedules", "cancel_schedule", "remind_me", "set_alarm", "set_timer"]),
@@ -1086,9 +1090,9 @@ LOCAL_GROUPS = [
     (("รัน", "shell", "คำสั่ง bash", "termux"), ["run_shell"]),
     (("ไฟล์", "เอกสาร", "pdf", "word", "excel", "สรุป", "อ่าน", "โฟลเดอร์", "ดาวน์โหลด", "download", "รายงาน",
       "ตาราง", "สไลด์"), ["find_files", "read_file"]),
-    (("กล้อง", "หน้าฉัน", "หน้าผม", "เห็นฉัน", "เห็นผม", "มองฉัน", "มองผม", "ดูฉัน", "ดูผม", "อารมณ์", "เครียด",
-      "เหนื่อย", "ความรู้สึก", "สีหน้า"), ["look_at_user"]),
 ]
+if pc_tools.enabled():
+    LOCAL_GROUPS.append((("คอม", "pc", "พีซี", "โน้ตบุ๊ก", "โน๊ตบุ๊ค", "windows", "วินโดว์"), pc_tools.PC_TOOL_NAMES))
 
 
 def relevant_tool_specs(text):
