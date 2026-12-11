@@ -11,7 +11,7 @@ import time
 import config
 
 OWN = "com.aibot.assistant"
-_last = {"t": 0.0, "snap": None, "busy": False}
+_last = {"t": 0.0, "snap": None, "busy": False, "dirty": 0.0}
 _SYSTEM_UI = re.compile(r"^(\d{1,2}:\d{2}|\d+%|แบตเตอรี่.*|Wi-?Fi.*|สัญญาณ.*|บลูทูธ.*|Bluetooth.*|การแจ้งเตือน.*)$", re.I)
 _HOME_PKG = re.compile(r"launcher|home", re.I)
 
@@ -125,15 +125,32 @@ def describe(s):
     return out[:900]
 
 
-def recent(max_age=25):
-    """ผลสแกนล่าสุด (ถ้ายังสดอยู่) เป็นข้อความสำหรับแนบให้ AI"""
+def invalidate():
+    """เพิ่งกด/เปิด/เปลี่ยนหน้า → ผลสแกนเดิมใช้ไม่ได้แล้ว (คำสั่งต่อไปต้องดูจอใหม่)"""
+    _last["dirty"] = time.time()
+
+
+def _stale(max_age):
+    return not _last.get("snap") or time.time() - _last["t"] > max_age or _last["dirty"] >= _last["t"]
+
+
+def recent(max_age=25, fresh_age=None):
+    """ผลสแกนล่าสุด (ถ้ายังสดอยู่) เป็นข้อความสำหรับแนบให้ AI
+
+    fresh_age: ต้องสดภายในกี่วินาที — เก่ากว่านั้น/เพิ่งลงมือทำอะไรไป → อ่านจอใหม่เดี๋ยวนี้ (~0.3 วิ)
+    คำสั่งต่อเนื่อง ("เปิดไอจี" → "เข้าแชท heart") จึงรู้ว่าตอนนี้อยู่ในแอปไหนจริงๆ"""
     if _last["busy"]:
-        for _ in range(3):                  # สแกนยังไม่เสร็จ รอได้ไม่เกิน 0.3 วิ (ไม่ให้ผู้ใช้รอ)
+        for _ in range(8):                  # สแกนยังไม่เสร็จ รอได้ไม่เกิน 0.8 วิ
             time.sleep(0.1)
             if not _last["busy"]:
                 break
+    if fresh_age is not None and _stale(fresh_age) and not _last["busy"]:
+        try:
+            snapshot()
+        except Exception as e:  # noqa: BLE001
+            print(f"[screen] {e}", flush=True)
     s = _last.get("snap")
-    if not s or time.time() - _last["t"] > max_age:
+    if not s or time.time() - _last["t"] > max_age or _last["dirty"] >= _last["t"]:
         return ""
     return describe(s)
 
@@ -149,7 +166,7 @@ def handle_text(text, ctx=None):
     t = re.sub(r"\s*(ให้หน่อย|หน่อย|ครับ|ค่ะ|นะ)+$", "", t)
     if not t or not _WHERE.search(t) or not config.ANDROID_APP:
         return None
-    s = _last.get("snap") if time.time() - _last["t"] < 25 else None
+    s = _last.get("snap") if time.time() - _last["t"] < 25 and _last["dirty"] < _last["t"] else None
     if s is None:
         try:
             import android_shim

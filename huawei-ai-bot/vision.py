@@ -313,6 +313,162 @@ def look_ask(question, front=True, ctx=None):
     return "👀 " + polite.fix(ans.strip())
 
 
+# ================================================================ "จาร์วิส ดูนี่หน่อย" — หน้ากล้องสด (VisionActivity)
+# เปิดหน้ากล้อง → ดูว่าสิ่งนั้นคืออะไร → ถามว่าจะให้ช่วยอะไร → ระหว่างเปิดอยู่ ถามต่อได้เลย ("แปลป้ายนี้" "ราคาเท่าไหร่")
+# ทุกคำถามใช้ภาพล่าสุดจากกล้องตอนนั้น
+
+_live = {"on": False, "t": 0.0, "desc": "", "front": False}
+LIVE_IDLE = 300                       # ไม่ได้ถามอะไรเกิน 5 นาที = จบโหมดดู
+
+LOOK_PROMPT = ("นี่คือภาพจากกล้องที่ผู้ใช้ยกให้ผู้ช่วยดู ตอบเป็นภาษาไทยสั้นๆ แบบพูดคุย: "
+               "1) บอกว่าสิ่งนี้คืออะไร (ถ้ามีข้อความ/ยี่ห้อ/รุ่น/ชื่อ อ่านให้ด้วย) ไม่เกิน 2 ประโยค "
+               "2) เสนอสิ่งที่ช่วยได้ 1-2 อย่างที่เข้ากับสิ่งนี้ (เช่น แปลข้อความ หาราคา บอกวิธีใช้ สรุปเอกสาร "
+               "บอกแคลอรี่ แนะนำวิธีแก้) 3) ปิดท้ายด้วย \"มีอะไรให้ผมช่วยไหมครับ\" "
+               "ถ้าภาพมืด/เบลอ/มองไม่ออก ให้บอกตรงๆ และแนะนำให้ถือนิ่งๆ ใกล้กล้องขึ้น · ไม่ระบุตัวตนคนในภาพ")
+
+
+def live():
+    """ตอนนี้เปิดหน้ากล้องสดดูอยู่ไหม"""
+    if not _live["on"]:
+        return False
+    if time.time() - _live["t"] > LIVE_IDLE:
+        _live["on"] = False
+        return False
+    try:
+        on = bool(_b().visionOn())
+    except Exception:  # noqa: BLE001
+        on = False
+    if not on:
+        _live["on"] = False
+    return on
+
+
+def live_closed():
+    _live["on"] = False
+
+
+def close_live():
+    _live["on"] = False
+    try:
+        _b().visionClose()
+    except Exception:  # noqa: BLE001
+        pass
+    return "ปิดกล้องแล้วครับ"
+
+
+def _show(text):
+    try:
+        _b().visionShow(str(text))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def live_frame(front=None):
+    """ภาพล่าสุดจากหน้ากล้องสด (เปิดหน้ากล้องให้ถ้ายังไม่เปิด) → (path, error)"""
+    front = _live["front"] if front is None else front
+    os.makedirs(_DIR("camera"), exist_ok=True)
+    _cleanup()
+    path = _DIR("camera", f"live_{int(time.time() * 1000)}.jpg")
+    b = _b()
+    if not b.visionOn():
+        b.visionOpen(bool(front))
+    err = str(b.visionFrame(path) or "")
+    return (None, err) if err else (path, "")
+
+
+def _speak_then_listen(text):
+    """สั่งจากปุ่ม/พิมพ์ (ไม่ได้สั่งด้วยเสียง) → พูดคำตอบ แล้วเปิดไมค์ฟังคำสั่งต่อเลย (ไม่ต้องเรียกชื่อ)"""
+    import threading
+
+    def go():
+        try:
+            import voice
+            import voice_chat
+            voice.say(voice.speakable(text))
+            if not (config.paused() or config.mic_off()):
+                voice_chat.push_to_talk()
+        except Exception as e:  # noqa: BLE001
+            print(f"[vision] speak: {e}", flush=True)
+    threading.Thread(target=go, daemon=True).start()
+
+
+def _by_voice(ctx):
+    return type(ctx).__name__ == "VoiceCtx"
+
+
+def look_live(ctx=None, front=False):
+    """เปิดหน้ากล้อง → ดูว่าคืออะไร → เสนอความช่วยเหลือ"""
+    if not config.ANDROID_APP:
+        return look(ctx, "front" if front else "back")
+    _live.update(on=True, t=time.time(), front=bool(front))
+    path, err = live_frame(front)
+    if err:
+        return f"📷 {err}"
+    try:
+        ans = ask_images(LOOK_PROMPT, [path])
+    except Exception as e:  # noqa: BLE001
+        ans = None
+        err = str(e)[:120]
+    if not ans:
+        msg = (f"📷 เห็นภาพแล้ว แต่ให้ AI ดูไม่ได้ ({err})" if err else
+               "📷 เปิดกล้องแล้ว แต่ต้องเปิด AI ที่ดูรูปได้ก่อน (Gemini ฟรี / Groq / Claude)")
+        _show(msg)
+        return msg
+    import polite
+    ans = polite.fix(ans.strip())
+    _live["desc"] = ans
+    _show(ans)
+    if ctx is not None and not _by_voice(ctx):
+        _speak_then_listen(ans)
+    return "👀 " + ans
+
+
+def look_live_ui():
+    """ปุ่ม "ดูอีกครั้ง" บนหน้ากล้อง"""
+    r = look_live(None, _live["front"])
+    if not r.startswith("📷"):
+        _speak_then_listen(r)
+    return r
+
+
+def live_ask(question, ctx=None):
+    """ถามต่อเกี่ยวกับสิ่งที่กล้องเห็นอยู่ตอนนี้"""
+    _live["t"] = time.time()
+    path, err = live_frame()
+    if err:
+        return f"📷 {err}"
+    before = f"\n(ก่อนหน้านี้ผู้ช่วยบอกว่า: {_live['desc'][:300]})" if _live["desc"] else ""
+    try:
+        ans = ask_images(f"ผู้ใช้กำลังยกกล้องให้ผู้ช่วยดู แล้วพูดว่า: \"{question}\"{before}\n"
+                         "ตอบ/ทำตามที่ขอจากสิ่งที่เห็นในภาพนี้ เป็นภาษาไทย กระชับ เป็นกันเอง ลงท้าย ครับ "
+                         "(แปล = แปลข้อความในภาพ · ราคา = ประมาณราคาในไทยเป็นบาท บอกว่าเป็นค่าประมาณ · "
+                         "วิธีใช้/วิธีทำ = บอกเป็นขั้นตอนสั้นๆ) ถ้าในภาพไม่เห็นสิ่งที่ถาม บอกตรงๆ", [path])
+    except Exception as e:  # noqa: BLE001
+        return f"📷 ให้ AI ดูไม่ได้ ({str(e)[:120]})"
+    if not ans:
+        return "📷 ต้องเปิด AI ที่ดูรูปได้ก่อน (Gemini ฟรี / Groq / Claude)"
+    import polite
+    ans = polite.fix(ans.strip())
+    _live["desc"] = ans
+    _show(ans)
+    if ctx is not None and not _by_voice(ctx):
+        _speak_then_listen(ans)
+    return "👀 " + ans
+
+
+# เปิดหน้ากล้องให้ดู: "ดูนี่หน่อย" "ช่วยดูอันนี้" "นี่คืออะไร" (ตอนยกของให้ดู) "เปิดกล้องดู" "ส่องกล้องดูนี่"
+_LIVE_OPEN = re.compile(r"^(?:จาร์วิส|ผู้ช่วย)?\s*(?:ช่วย)?\s*(?:"
+                        r"(?:ดู|มอง|ส่อง)\s*(?:กล้อง)?\s*(?:นี่|นี้|อันนี้|สิ่งนี้|ของนี้|ตัวนี้|ตรงนี้|ป้ายนี้|อะไรนี่)|"
+                        r"เปิดกล้อง\s*(?:ให้)?\s*(?:จาร์วิส|ผู้ช่วย|ผม|นาย)?\s*(?:ดู|มอง|ส่อง)|"
+                        r"(?:ดู|มอง)\s*ผ่าน\s*กล้อง|"
+                        r"(?:นี่|อันนี้|สิ่งนี้|ของนี้|ตัวนี้)\s*(?:คือ|เป็น)?\s*(?:อะไร|ตัวอะไร|ยี่ห้ออะไร))")
+_LIVE_CLOSE = re.compile(r"^(?:ปิด\s*(?:หน้า)?\s*กล้อง|เลิกดู|พอแล้ว|ไม่ต้องดู(?:แล้ว)?|ออกจากกล้อง|หยุดดู)")
+_LIVE_AGAIN = re.compile(r"^(?:ดู|มอง)\s*(?:อีกที|อีกครั้ง|ใหม่)|^(?:แล้ว)?\s*(?:อันนี้|นี่)\s*(?:ล่ะ|หละ)|^สลับกล้อง")
+# ระหว่างเปิดกล้อง: คำสั่งที่ไม่เกี่ยวกับสิ่งที่เห็น (เปิดแอป/ตั้งค่าเครื่อง/โทร) → ส่งต่อให้ระบบปกติ
+_NOT_ABOUT_VIEW = re.compile(r"^(?:ช่วย)?\s*(?:เปิด|ปิด)\s*(?!กล้อง)|^(?:โทร|ตั้ง|ปลุก|เตือน|เพิ่มเสียง|ลดเสียง|"
+                             r"เล่นเพลง|ข่าว|อากาศ|กี่โมง|แบต)")
+
+
 _HOLD = re.compile(r"(ถือ|จับ|ชู|หยิบ)\s*(อะไร|อันไหน)|ในมือ.*(อะไร)|"
                    r"(ฉัน|ผม|เรา)\s*(กำลัง)?\s*ทำอะไรอยู่|ใส่เสื้อ(สี)?อะไร|หน้าตา.*เป็นยังไง|"
                    r"(ช่วย)?(ดู|มอง|สแกน).*(กล้อง)")
@@ -326,10 +482,28 @@ _LOOK = re.compile(r"^(?:ช่วย)?\s*(?:มอง(?:ดู)?|ดู(?:ซ�
 
 def handle_text(text, ctx=None):
     t = " ".join(re.sub(r"\[[^\]]*\]", " ", text or "").split()).strip(" ?")
-    if not t or len(t) > 60:
+    t = re.sub(r"\s*(ให้หน่อย|หน่อย|ครับ|ค่ะ|คะ|นะ|จ้า)+$", "", t).strip(" ?") or t
+    if not t:
         return None
-    if os.environ.get("FACE_ENABLED", "1").strip().lower() in ("0", "false", "off", "no"):
-        if _ENROLL.match(t) or _WHO.search(t) or _LOOK.match(t):
+    face_off = os.environ.get("FACE_ENABLED", "1").strip().lower() in ("0", "false", "off", "no")
+    # หน้ากล้องสด: สั่งที่แท็บเล็ตเท่านั้น (เสียง/แอป) — สั่งจาก Telegram หรือแนบรูปมา ("นี่คืออะไร") ไม่ต้องเปิดกล้อง
+    here = type(ctx).__name__ in ("VoiceCtx", "AppCtx") or ctx is None
+    if config.ANDROID_APP and not face_off and here and "[ผู้ใช้ส่ง" not in (text or ""):
+        if live():
+            if _LIVE_CLOSE.match(t):
+                return close_live()
+            if _LIVE_AGAIN.match(t):
+                return look_live(ctx, (not _live["front"]) if t.startswith("สลับ") else _live["front"])
+            if _LIVE_OPEN.match(t):
+                return look_live(ctx, _live["front"])
+            if len(t) <= 160 and not _NOT_ABOUT_VIEW.search(t):
+                return live_ask(t, ctx)
+        elif len(t) <= 60 and (_LIVE_OPEN.match(t) or _LOOK.match(t)):
+            return look_live(ctx, front="กล้องหน้า" in t or bool(re.search(r"ดูหน้า(?:ฉัน|ผม)", t)))
+    if len(t) > 60:
+        return None
+    if face_off:
+        if _ENROLL.match(t) or _WHO.search(t) or _LOOK.match(t) or _LIVE_OPEN.match(t):
             return "📷 ระบบกล้องปิดอยู่ — เปิดได้ที่ ⚙️ ตั้งค่า → กล้อง/จำหน้า"
         return None
     m = _ENROLL.match(t)

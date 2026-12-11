@@ -71,6 +71,13 @@
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".LogActivity" android:exported="false" />
         <activity android:name=".ToolsActivity" android:exported="false" />
+        <activity
+            android:name=".VisionActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="nosensor"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
         <activity android:name=".ChatHistoryActivity" android:exported="false" />
         <activity android:name=".AutoReplyActivity" android:exported="false" />
         <receiver android:name=".ActionReceiver" android:exported="false" />

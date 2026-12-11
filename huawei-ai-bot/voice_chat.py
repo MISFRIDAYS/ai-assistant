@@ -245,7 +245,9 @@ def owner_voice(pcm, lenient=None):
 
 _COMMANDISH = re.compile(r"(เปิด|ปิด|ส่ง|พิมพ์|ตอบ|โทร|รับสาย|วางสาย|ค้นหา|หาให้|ช่วย|ขอ|เช็ค|เช็ก|ดู|อ่าน|ลด|เพิ่ม|"
                          r"เล่น|หยุด|ถ่าย|จำ|ลืม|บอก|ตั้ง|ปลุก|เตือน|อากาศ|ข่าว|ราคา|กี่โมง|แบต|ไหม|มั้ย|หรือเปล่า|"
-                         r"ป่าว|อะไร|ยังไง|เท่าไหร่|ที่ไหน|ใคร|ทำไม|แปล|สรุป|ผู้ช่วย|กรอก|ฟอร์ม|ขั้นตอน|ศึกษา|เรียนรู้|ข้อมูล|ข้าม|ยกเลิก|จบ|ซ่อม|ย้อน|แก้บัค)")
+                         r"ป่าว|อะไร|ยังไง|เท่าไหร่|ที่ไหน|ใคร|ทำไม|แปล|สรุป|ผู้ช่วย|กรอก|ฟอร์ม|ขั้นตอน|ศึกษา|เรียนรู้|ข้อมูล|ข้าม|ยกเลิก|จบ|ซ่อม|ย้อน|แก้บัค|"
+                         r"เข้า|ไปที่|ไปหน้า|ย้อนกลับ|กดปุ่ม|กด|แตะ|คลิก|เลื่อน|แชท|แชต|ไดเร็ค|ทัก|ไลก์|ไลค์|โพสต์|แชร์|สตอรี่|ค้น|"
+                         r"ถัดไป|อันแรก|คนแรก|มอง|กล้อง|สแกน)")
 
 
 def always_listen():
@@ -449,7 +451,9 @@ def quick_command(text, ctx):
     import perf
     import proactive
     import routines
-    for mod in (routines, proactive, self_heal, user_profile, contacts, autoreply, contact_scan, screen_context, app_test, perf, app_learn, forms, social, inapp, app_tasks, media, app_skills, device, app_brain, plugins, info, vision, mind):   # ซ่อมตัวเอง · ข้อมูลของฉัน · เรียนรู้แอป · ฟอร์ม
+    import device_scan
+    first = (vision,) if vision.live() else ()      # เปิดหน้ากล้องอยู่ → คำถามเรื่องสิ่งที่เห็นมาก่อน ("แปลป้ายนี้")
+    for mod in first + (routines, proactive, self_heal, user_profile, contacts, autoreply, contact_scan, device_scan, screen_context, app_test, perf, app_learn, forms, social, inapp, app_tasks, media, app_skills, device, app_brain, plugins, info, vision, mind):   # ซ่อมตัวเอง · ข้อมูลของฉัน · เรียนรู้แอป · ฟอร์ม
         try:
             d = mod.handle_text(text) if mod is user_profile else mod.handle_text(text, ctx)
         except Exception as e:  # noqa: BLE001
@@ -548,6 +552,25 @@ def mic_closed(e):
     return isinstance(e, RuntimeError) and str(e).startswith("ไมค์หยุดส่งเสียง")
 
 
+def _vision_live():
+    """เปิดหน้ากล้องสดอยู่ → ฟังคำถามต่อนานขึ้น (กำลังยกของให้ดู ไม่ต้องเรียกชื่อซ้ำ)"""
+    try:
+        import vision
+        return vision.live()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _screen_changed(scan=False):
+    try:
+        import screen_context
+        screen_context.invalidate()
+        if scan:
+            screen_context.scan_async()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def conversation(ctx, first_text=None, follow_timeout=None):
     """คุยต่อเนื่อง: ตอบแล้วฟังต่อโดยไม่ต้องเรียกชื่อ จนกว่าจะเงียบเกินเวลา"""
     follow_timeout = follow_timeout or config.FOLLOWUP_SECONDS
@@ -558,8 +581,10 @@ def conversation(ctx, first_text=None, follow_timeout=None):
         heard_follow = False
         if text is None:
             if deadline is None:
-                deadline = time.time() + follow_timeout
+                deadline = time.time() + (max(follow_timeout, 30) if _vision_live() else follow_timeout)
             left = deadline - time.time()
+            if left > 0.5:
+                _screen_changed(scan=True)        # ดูจอหลังทำคำสั่งก่อนเสร็จ (ทำคู่กับการฟัง ไม่เพิ่มเวลารอ)
             try:
                 text = listen_text(timeout=left, beep=config.VOICE_BEEP, check_owner=not just_called) if left > 0.5 else ""
             except RuntimeError as e:
@@ -594,6 +619,7 @@ def conversation(ctx, first_text=None, follow_timeout=None):
                 quick = None
             if quick:
                 log("⚡ คำสั่งด่วน:", quick)
+                _screen_changed()             # "เปิดไอจี" แล้ว → คำสั่งถัดไป ("เข้าแชท heart") ต้องดูจอใหม่
                 try:
                     import perf
                     stt = voice._last.get("stt_time") or 0.0
@@ -840,7 +866,7 @@ def wake_loop(ctx):
                 if time.time() - _gate_log[0] > 20:          # บอกใน log ว่าทำไมไม่ตอบ (เสียงเบา/สั้นเกิน)
                     _gate_log[0] = time.time()
                     sec, peak = audio_stream.speech_stats(pcm, getattr(get_mic(), "noise", 0.0))
-                    log(f"🎚️ เสียงเบา/สั้นเกิน ไม่ถอดเสียง (พูด {sec:.1f} วิ ดัง {int(peak)}) — ปรับ ⚙️ ความไวไมค์ เป็น \"ไว\" ได้")
+                    log(f"🎚️ เสียงเบา/สั้นเกิน ไม่ถอดเสียง (พูด {sec:.1f} วิ ดัง {int(peak)})")
                 continue                              # เสียงเคาะ/ลม/เสียงสั้นๆ → ไม่ส่งถอดเสียงเลย
             is_owner = owner_voice(pcm)
             near = False

@@ -301,7 +301,7 @@ BARGE_IN_FACTOR = float(os.environ.get("BARGE_IN_FACTOR", "2.0"))  # ต้อ�
 BARGE_IN_MS = int(os.environ.get("BARGE_IN_MS", "250"))            # ต้องพูดต่อเนื่องนานกี่ ms ถึงนับว่าพูดแทรก
 VOICE_BEEP = _bool("VOICE_BEEP", "0")                              # 1 = มีเสียงติ๊ดก่อนฟัง
 WAKE_EACH_TIME = os.environ.get("WAKE_EACH_TIME", "0").strip().lower() in ("1", "true", "yes", "on")  # ต้องเรียก "เฮ้ยผู้ช่วย" ทุกคำสั่ง
-FOLLOWUP_SECONDS = float(os.environ.get("FOLLOWUP_SECONDS", "8"))  # หลังตอบ รอฟังคำถามต่อโดยไม่ต้องเรียกชื่อ
+FOLLOWUP_SECONDS = float(os.environ.get("FOLLOWUP_SECONDS", "15"))  # หลังตอบ รอฟังคำถามต่อโดยไม่ต้องเรียกชื่อ
 FOLLOWUP_LENIENT = float(os.environ.get("FOLLOWUP_LENIENT", "0.06"))  # ช่วงฟังต่อ: ผ่อนเกณฑ์เสียงเจ้าของได้แค่นี้ (มาก = คนอื่นพูดก็ผ่าน)
 ADB_ADDRESS = os.environ.get("ADB_ADDRESS", "")
 # บุคลิก: jarvis = ผู้ช่วยมืออาชีพสไตล์ JARVIS (สุภาพ ฉลาด เรียกผู้ใช้ว่า "บอส") · friend = เพื่อนสนิทแบบเดิม

@@ -1010,6 +1010,12 @@ object Bridge {
     @JvmStatic fun camAllowed(): Boolean = has(Manifest.permission.CAMERA)
     @JvmStatic fun camCapture(front: Boolean, path: String): String = Cam.capture(app, front, path)
     @JvmStatic fun camFaces(path: String, facePath: String): String = Cam.faces(path, facePath)
+    // หน้ากล้องสด "จาร์วิส ดูนี่หน่อย" (VisionActivity)
+    @JvmStatic fun visionOpen(front: Boolean) = VisionActivity.open(app, front)
+    @JvmStatic fun visionOn(): Boolean = VisionActivity.isOpen()
+    @JvmStatic fun visionFrame(path: String): String = VisionActivity.frame(path)
+    @JvmStatic fun visionShow(text: String) = VisionActivity.show(text)
+    @JvmStatic fun visionClose() = VisionActivity.close()
     @JvmStatic fun faceVector(facePath: String): String = Cam.lbph(facePath)
 
     // ============================================================ บอท / ซ่อมตัวเอง

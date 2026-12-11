@@ -1408,7 +1408,7 @@ def mic_report():
     lows = sum(1 for r in rows if (r.get("peak") or 0) and r["peak"] < 1500)
     tips = []
     if lows >= 3:
-        tips.append("เสียงเบามากหลายครั้ง → พูดใกล้แท็บเล็ตขึ้น หรือ ⚙️ ความเข้มงวดเป็น \"ไว\"")
+        tips.append("เสียงเบามากหลายครั้ง → พูดใกล้แท็บเล็ตขึ้น หรือลดเสียงรอบข้าง")
     if sum(1 for r in rows if "แปลก" in r["why"]) >= 3:
         tips.append("ถอดเป็นภาษาแปลกบ่อย → เสียงรอบข้างดัง/อยู่ไกล หรือลองเปลี่ยนตัวถอดเสียงเป็น Groq")
     if not os.path.exists(os.path.join(config.DATA_DIR, "voiceprint.json")) and config.SPEAKER_VERIFY:

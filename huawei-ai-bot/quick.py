@@ -385,7 +385,9 @@ def handle(text, ctx=None):
         return None
     import proactive
     import routines
-    for mod in (routines, proactive, self_heal, user_profile, contacts, autoreply, contact_scan, screen_context, app_test, perf, app_learn, forms, social, inapp, app_tasks, media, app_skills, device, app_brain, plugins, info, vision, mind):   # ซ่อมตัวเอง · ข้อมูลของฉัน · เรียนรู้แอป · ฟอร์ม
+    import device_scan
+    first = (vision,) if vision.live() else ()      # เปิดหน้ากล้องอยู่ → คำถามเรื่องสิ่งที่เห็นมาก่อน ("แปลป้ายนี้")
+    for mod in first + (routines, proactive, self_heal, user_profile, contacts, autoreply, contact_scan, device_scan, screen_context, app_test, perf, app_learn, forms, social, inapp, app_tasks, media, app_skills, device, app_brain, plugins, info, vision, mind):   # ซ่อมตัวเอง · ข้อมูลของฉัน · เรียนรู้แอป · ฟอร์ม
         try:
             d = mod.handle_text(text) if mod is user_profile else mod.handle_text(text, ctx)
         except Exception as e:  # noqa: BLE001

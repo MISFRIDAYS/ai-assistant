@@ -49,7 +49,7 @@ class TestDeviceCheck(unittest.TestCase):
         out = self.run_check(b)
         self.assertIn("✅ ถอดเสียง: มี — Huawei", out)
         self.assertIn("เปิดยูทูบ", out)
-        self.assertIn("ตั้งค่า", out)
+        self.assertIn("อัตโนมัติ", out)
         self.assertIn("พูดไทยได้", out)
 
     def test_no_thai(self):

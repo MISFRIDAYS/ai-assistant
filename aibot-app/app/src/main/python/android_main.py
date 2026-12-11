@@ -644,6 +644,20 @@ def panel_listen():
     return True
 
 
+def vision_relook():
+    """ปุ่ม "ดูอีกครั้ง" ในหน้ากล้อง JARVIS → ดูใหม่ + พูดบอก + ฟังคำสั่งต่อ"""
+    setup()
+    import vision
+    return vision.look_live_ui()
+
+
+def vision_closed():
+    """ปิดหน้ากล้อง JARVIS แล้ว → จบโหมดดู (คำถามต่อไปไม่แนบภาพกล้องแล้ว)"""
+    setup()
+    import vision
+    vision.live_closed()
+
+
 def boot_status():
     """ฉากบูต JARVIS: ชื่อ/บุคลิก + คอมเชื่อมได้ไหม (JSON) — เรียกจาก Kotlin ตอนเปิดแอป"""
     import json

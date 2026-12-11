@@ -16,7 +16,7 @@ import config
 
 INTENTS = ("open_app", "close_app", "send_message", "send_file", "reply", "notifications", "device_check",
            "setting", "search", "analyze_file", "remember", "forget", "chat", "phone_task", "ignore", "compose",
-           "fill_form")
+           "fill_form", "open_chat")
 
 CLASSIFY = """คุณคือตัวแยกคำสั่งของผู้ช่วยบนแท็บเล็ต ข้อความอาจมาจากเสียง (สะกดเพี้ยนได้: แชร์=แชท, ไอจี/IG/อินสตาร์แกรม=instagram,
 เฟส=messenger, ยูทูป=youtube) ตอบ JSON บรรทัดเดียวเท่านั้น ห้ามมีข้อความอื่น
@@ -24,6 +24,7 @@ CLASSIFY = """คุณคือตัวแยกคำสั่งของผ
 intent ที่ใช้ได้ (เลือกอันเดียว):
 - open_app      เปิดแอป {"app": "...", "page": "chat|search|profile|"}
 - close_app     ปิดแอป {"app": "..."}
+- open_chat     เข้าห้องแชทของคน โดยยังไม่ได้บอกข้อความ {"app": "แอปที่ผู้ใช้บอก หรือ '' (= แอปแชทที่เปิดอยู่)", "to": "ชื่อคน"}
 - send_message  ส่งข้อความหาคน {"app": "instagram|line|messenger|telegram|whatsapp|", "to": "ชื่อผู้รับ หรือ '' ถ้าไม่ได้บอก (= ห้องแชทที่เปิดอยู่)", "text": "ข้อความ"}
 - send_file     ส่งรูป/คลิป/ไฟล์ {"app": "...", "to": "ชื่อผู้รับ หรือ ''", "file": "รูปล่าสุด|คลิปล่าสุด|ไฟล์ล่าสุด|ชื่อไฟล์", "text": "ข้อความประกอบ หรือ ''"}
 - reply         ตอบคนที่ทักมา (ไม่บอกแอป) {"to": "ชื่อ หรือ 'ล่าสุด'", "text": "..."}
@@ -75,6 +76,8 @@ def _complete(d, text):
         return bool(d.get("to") or d.get("app"))
     if it in ("open_app", "close_app"):
         return bool(d.get("app"))
+    if it == "open_chat":
+        return bool(d.get("to"))
     return True
 
 
@@ -91,7 +94,8 @@ def classify(text, has_image=False, screen="", ambient=False, context=""):
         note += ("\n[โหมดฟังตลอด: ผู้ใช้ไม่ได้เรียกชื่อผู้ช่วย — ถ้าประโยคนี้ไม่ได้สั่ง/ถาม/คุยกับผู้ช่วยชัดเจน "
                  "ให้ตอบ {\"intent\": \"ignore\"}]")
     if screen:
-        note += f"\n[สถานะหน้าจอ: {screen}] — ถ้าผู้ใช้สั่งพิมพ์/ส่ง/ตอบ โดยไม่บอกชื่อคน = ส่งในห้องแชทที่เปิดอยู่ (to เป็น '')"
+        note += (f"\n[สถานะหน้าจอ: {screen}] — ผู้ใช้กำลังใช้แอปนี้อยู่: คำสั่งที่ไม่บอกชื่อแอป = ทำในแอปนี้ต่อ "
+                 "(app เป็น '') · ถ้าสั่งพิมพ์/ส่ง/ตอบ โดยไม่บอกชื่อคน = ส่งในห้องแชทที่เปิดอยู่ (to เป็น '')")
     msgs = [{"role": "user", "content": [{"type": "text", "text": f"ข้อความ: {text}{note}"}]}]
     resp = None
     fast_ok = config.GROQ_API_KEY and config.LLM_PROVIDER != "groq" and os.environ.get("ROUTER_FAST", "1") != "0" \
@@ -186,6 +190,22 @@ def _dm_app(app, to):
         return skills.get_pref("dm_app") or ""
     except Exception:  # noqa: BLE001
         return ""
+
+
+def _settle_screen(timeout=1.5):
+    """เปิดแอปแล้ว รอแอปขึ้นจอ แล้วอ่านหน้าจอใหม่ → คำสั่งถัดไป ("เข้าแชท heart") รู้ว่าอยู่ในแอปนี้แล้ว"""
+    if not config.ANDROID_APP or config.MOCK_PHONE:
+        return
+    try:
+        import phone_tools
+        import screen_context
+        end = time.time() + timeout
+        while time.time() < end and (phone_tools._fg() or "") in ("", screen_context.OWN):
+            time.sleep(0.25)
+        screen_context.invalidate()
+        screen_context.scan_async()
+    except Exception as e:  # noqa: BLE001
+        _log("settle screen:", e)
 
 
 def _result(res, ok_prefix=""):
@@ -293,9 +313,20 @@ def execute(d, ctx, on_start=None):
         res = phone_tools.open_app({"app": d["app"], "page": d.get("page") or ""}, ctx)
         if res.startswith("ERROR") or "ไม่ได้" in res:
             return _result(res)
+        _settle_screen()
         return f"เปิด {d['app']}" + (f" เข้าหน้า{d['page']}" if d.get("page") else "") + f" ให้แล้ว{_p()}"
     if it == "close_app":
         return _result(phone_tools.close_app({"app": d.get("app") or "แอปนี้"}, ctx))
+    if it == "open_chat":
+        to = share_tools.clean_name(d.get("to") or "")
+        if not to:
+            return None
+        said = d.get("_said") or ""
+        app = _app(d.get("app")) if (d.get("app") and (not said or _app_said(said))) else ""
+        if on_start:
+            on_start()
+        import social
+        return social.goto_chat(to, app or None, ctx)
     if it in ("send_message", "reply"):
         said = d.get("_said") or ""
         if said and not _MSG_VERB.search(said):

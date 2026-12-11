@@ -634,57 +634,6 @@ class SettingsActivity : PageActivity() {
             }
             Unit
         })
-        if (GoogleStt.available()) vc.addView(switchRow("ถอดคำสั่งด้วยระบบเสียงของเครื่อง",
-            "ฟรี เหมือนปุ่มไมค์ในคีย์บอร์ด · " + (GoogleStt.providers().firstOrNull()?.substringBefore(" (") ?: "ระบบ")
-                + " · ไม่รับภาษาไทย/ใช้ไม่ได้ → ใช้ตัวถอดเสียงเดิมเอง",
-            env["GOOGLE_STT"] != "0") { _, on -> put("GOOGLE_STT", if (on) "1" else "0") })
-        vc.addView(switchRow("ฟังตลอด (ไม่ต้องเรียกชื่อ)", "สะดวกแต่อาจได้ยินเสียงรอบข้างผิดได้", env["ALWAYS_LISTEN"] == "1") { _, on ->
-            put("ALWAYS_LISTEN", if (on) "1" else "0")
-        })
-        vc.addView(switchRow("ต้องเรียก \"จาร์วิส\" ทุกคำสั่ง", "ปิด = ตอบแล้วฟังคำสั่งต่อเองอีก 15 วินาที", env["WAKE_EACH_TIME"] == "1") { _, on ->
-            put("WAKE_EACH_TIME", if (on) "1" else "0")
-        })
-        vc.addView(Ui.text(this, "ความเข้มงวดในการฟัง (กันเสียงรบกวน)", 13f, true), Ui.lpm(this, t = 8))
-        vc.addView(Ui.segmented(this, listOf("0.3" to "ไว", "0.4" to "ปกติ", "0.6" to "เข้ม", "0.9" to "เข้มมาก"),
-            env["VOICE_MIN_SPEECH"] ?: "0.4") { put("VOICE_MIN_SPEECH", it) }, Ui.lpm(this, t = 6))
-        vc.addView(Ui.text(this, "เสียงพูดของผู้ช่วย", 13f, true), Ui.lpm(this, t = 10))
-        val curVoice = if (env["TTS_ENGINE"] == "gemini") "gemini" else (env["TTS_VOICE"] ?: "th-TH-NiwatNeural")
-        vc.addView(Ui.segmented(this, listOf("th-TH-NiwatNeural" to "👨 ชาย", "th-TH-PremwadeeNeural" to "👩 หญิง",
-            "gemini" to "✨ Gemini (เหมือนคนสุด)"), curVoice) { v ->
-            if (v == "gemini") {
-                if (env["GEMINI_API_KEY"].isNullOrBlank()) askKeys(provs.first { it.id == "gemini" }) { ok -> if (ok) put("TTS_ENGINE", "gemini") }
-                else put("TTS_ENGINE", "gemini")
-            } else { put("TTS_ENGINE", "edge"); put("TTS_VOICE", v); put("BOT_GENDER", if (v.contains("Premwadee")) "female" else "male") }
-        }, Ui.lpm(this, t = 6))
-        vc.addView(Ui.text(this, "ความเร็วพูด", 13f, true), Ui.lpm(this, t = 10))
-        vc.addView(Ui.segmented(this, listOf("+0%" to "ช้า", "+10%" to "ปกติ", "+20%" to "เร็ว", "+30%" to "เร็วมาก"),
-            env["TTS_RATE"] ?: "+10%") { put("TTS_RATE", it) }, Ui.lpm(this, t = 6))
-
-        // ---------------------------------------------------------------- ทำงานไม่ต้องรอ
-        section("⚡ ทำงานไม่ต้องรอถาม")
-        val autoCard = card()
-        autoCard.addView(switchRow("กดอนุญาตสิทธิ์ให้แอปอัตโนมัติ", "ระหว่างผู้ช่วยทำงาน ถ้าแอปขอสิทธิ์ (กล้อง/ไมค์/รูป/ตำแหน่ง) กดอนุญาตให้เลย",
-            env["AUTO_ALLOW_PERMS"] != "0") { _, on -> put("AUTO_ALLOW_PERMS", if (on) "1" else "0") })
-        autoCard.addView(switchRow("👀 โหมดมองจอ", "งานยากในแอป ผู้ช่วยดูภาพหน้าจอจริงทีละขั้น (แม่นกว่า แต่ช้ากว่าขั้นละ 2-4 วินาที)",
-            env["VISION_MODE"] != "0") { _, on -> put("VISION_MODE", if (on) "1" else "0") })
-        autoCard.addView(switchRow("ส่งข้อความได้เลย", "ส่ง/โพสต์/แชร์ตามที่สั่ง ไม่ต้องกดยืนยัน",
-            env["AUTO_SEND"] != "0") { _, on -> put("AUTO_SEND", if (on) "1" else "0") })
-        if (env["DEVICE_PROFILE"] == "none") autoCard.addView(switchRow("โทรได้เลย", "สั่งโทรหาใคร โทรทันทีไม่ต้องกดยืนยัน",
-            env["AUTO_CALL"] == "1") { _, on -> put("AUTO_CALL", if (on) "1" else "0") })
-        autoCard.addView(Ui.text(this, "จ่ายเงิน/โอน/ซื้อ/ลบ ยังถามก่อนเสมอ เพื่อความปลอดภัย", 12.5f, false, Ui.SUB), Ui.lpm(this, t = 4))
-
-        // ---------------------------------------------------------------- อัปเดต
-        section("🔄 อัปเดตแอป (ไม่ต้องถอน)")
-        val uc = card()
-        uc.addView(Ui.text(this, "ดึงเวอร์ชันใหม่จาก GitHub Releases แล้วติดตั้งทับ — คีย์/ความจำ/การตั้งค่าอยู่ครบ", 13f))
-        uc.addView(Ui.button(this, "📝 ตั้งค่า repo GitHub") {
-            Popups.form(this, "🔄", "อัปเดตจาก GitHub", "repo Private ต้องใส่ token (สร้างที่ GitHub → Settings → Developer settings → Fine-grained token → สิทธิ์ Contents: Read)",
-                listOf(Popups.Field("UPDATE_REPO", "ชื่อ repo", env["UPDATE_REPO"] ?: "", hint = "ชื่อบัญชี/ai-assistant"),
-                    Popups.Field("UPDATE_TOKEN", "token (ว่างได้ถ้า repo Public)", env["UPDATE_TOKEN"] ?: "", true))) { v ->
-                v.forEach { (k, x) -> put(k, x) }
-            }
-        }, Ui.lpm(this, t = 8))
-        uc.addView(Ui.button(this, "🔍 ตรวจเวอร์ชันใหม่ตอนนี้") { Env.save(this, env); Updater.check(this, true) }, Ui.lpm(this, t = 6))
 
         // ---------------------------------------------------------------- การแสดงผล
         section("✨ การแสดงผล")

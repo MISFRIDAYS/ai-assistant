@@ -228,6 +228,15 @@ def ollama_reachable(ttl=60):
     return ok
 
 
+def _screen_changed():
+    """ลงมือในเครื่องไปแล้ว → คำสั่งต่อไปต้องอ่านหน้าจอใหม่ (ไม่ใช้ผลสแกนก่อนเปิดแอป)"""
+    try:
+        import screen_context
+        screen_context.invalidate()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def execute_tool(block, ctx):
     name, args, tid = block["name"], block.get("input") or {}, block["id"]
     if name in config.DISABLED_TOOLS:
@@ -265,6 +274,7 @@ def execute_tool(block, ctx):
         return {"type": "tool_result", "tool_use_id": tid, "content": f"ERROR: {e}", "is_error": True}
     _r = result.get("text", "") if isinstance(result, dict) else str(result)
     _perf_tool(name, not str(_r).startswith("ERROR"))
+    _screen_changed()
     print(time.strftime("[%H:%M:%S]"), f"🔧 {name} {json.dumps(args, ensure_ascii=False)[:80]} "
           f"{time.time() - t0:.1f}s → {_r[:120]!r}", flush=True)
 
@@ -746,6 +756,7 @@ def chat(chat_id, user_content, ctx, on_text=None):
     finally:
         if got:
             lock.release()
+        _screen_changed()                         # ทำคำสั่งเสร็จ → คำสั่งต่อไปอ่านจอใหม่ (อาจเพิ่งเปิดแอป/เข้าหน้าใหม่)
     try:                                          # ความจำ: จำเรื่องส่วนตัวที่ผู้ใช้เล่า + จดบันทึกประจำวัน
         import mind
         said = user_content if isinstance(user_content, str) else " ".join(
@@ -794,9 +805,9 @@ def _chat_locked(chat_id, user_content, ctx, on_text=None):
         if config.ROUTER and _SMALLTALK.match(user_text) and not has_media and not getattr(ctx, "ambient", False):
             return _answer(chat_id, history, stamp, user_content, None, on_text)   # คุยเล่นสั้นๆ ไม่ต้องแยกเจตนา
         screen = ""
-        try:                                              # เพิ่งเรียก "เฮ้ยผู้ช่วย" → รู้แล้วว่าจออยู่หน้าไหน
+        try:                                              # จออยู่หน้าไหนตอนนี้ (ผลสแกนตอนเรียกชื่อ หรืออ่านใหม่ถ้าเพิ่งลงมือไป)
             import screen_context
-            screen = screen_context.recent()
+            screen = screen_context.recent(fresh_age=6)
         except Exception:  # noqa: BLE001
             screen = ""
         if screen and not any("ตอนนี้หน้าจอ:" in (b.get("text") or "") for b in user_content if isinstance(b, dict)):
@@ -821,7 +832,8 @@ def _chat_locked(chat_id, user_content, ctx, on_text=None):
                 if (config.ROUTER and user_text) else \
                 {"intent": "chat" if has_media else "phone_task", "goal": user_text}
         it = d.get("intent")
-        if (it == "open_app" or (it == "send_message" and not d.get("text"))) and _COMPOUND.search(user_text or ""):
+        if (it in ("open_app", "open_chat") or (it == "send_message" and not d.get("text"))) \
+                and _COMPOUND.search(user_text or ""):
             d = {"intent": "phone_task", "goal": user_text}   # "เข้าแอปแล้ว…ต่อ" = งานหลายขั้น ไม่ใช่แค่เปิดแอป
             it = "phone_task"
         if it == "ignore":                            # โหมดฟังตลอด: ไม่ได้พูดกับผู้ช่วย → เงียบ

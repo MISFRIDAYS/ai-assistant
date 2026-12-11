@@ -385,13 +385,10 @@ class MainActivity : Activity() {
         sv.addView(box)
         box.addView(Ui.text(a, "เครื่องมือ AI", 22f, true, Ui.TEXT).apply { gravity = Gravity.CENTER }, Ui.lpm(a, b = 16))
         box.addView(grid(listOf(
-            Triple(R.drawable.ic_e_image, "สร้างรูปภาพ\n(AI Image)", 0xFF29E6FF.toInt()) to { prefill("วาดรูป ") },
-            Triple(R.drawable.ic_e_sparkle, "เขียนข้อความ\n/ ไอเดีย", 0xFFF0ABFC.toInt()) to { prefill("ช่วยเขียน ") },
+            Triple(R.drawable.ic_e_camera, "ให้จาร์วิส\nดูผ่านกล้อง", 0xFF29E6FF.toInt()) to { send("ดูนี่หน่อย") },
             Triple(R.drawable.ic_e_doc, "สรุปเอกสาร", Ui.P400) to { pickFile() },
             Triple(R.drawable.ic_ui_translate, "แปลภาษา", 0xFF5FDDFF.toInt()) to { prefill("แปลเป็นภาษาอังกฤษ: ") },
             Triple(R.drawable.ic_ui_micline, "แปลงเสียง\nเป็นข้อความ", Ui.CYAN) to { pickFile() },
-            Triple(R.drawable.ic_ui_code, "ช่วยเขียนโค้ด", Ui.P400) to { prefill("ช่วยเขียนโค้ด ") },
-            Triple(R.drawable.ic_e_chart, "ทำสไลด์", 0xFF67E8F9.toInt()) to { prefill("ทำสไลด์เรื่อง ") },
             Triple(R.drawable.ic_e_news, "ข่าววันนี้", 0xFFFDA4AF.toInt()) to { send("ข่าววันนี้") },
             Triple(R.drawable.ic_e_edit, "จดโน้ต", Ui.WARN) to { prefill("จดโน้ตว่า ") },
         ), 3, 112))
