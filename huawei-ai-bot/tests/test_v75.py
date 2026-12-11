@@ -156,6 +156,10 @@ class TestLiveVision(unittest.TestCase):
         vision._live.update(on=False, t=0.0, desc="", front=False)
         self.b = FakeBridge()
 
+    def tearDown(self):
+        import vision
+        vision._live.update(on=False, t=0.0, desc="", front=False)
+
     def _patch(self, answer):
         import vision
         return (mock.patch.object(config, "ANDROID_APP", True), mock.patch.object(vision, "_b", return_value=self.b),

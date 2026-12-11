@@ -57,6 +57,19 @@ object Floaty {
         return m.widthPixels to m.heightPixels
     }
 
+    fun screenSize(c: Context): Pair<Int, Int> {
+        if (wm == null) wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        return screen(c)
+    }
+
+    /** ตำแหน่งปุ่มลอยตอนนี้ (x, y, ขนาด) — ไว้วางแถบ JARVIS ข้างๆ · null = ไม่ได้แสดงอยู่ */
+    fun anchor(): Triple<Int, Int, Int>? {
+        val b = bubble ?: return null
+        val lp = bubbleLp ?: return null
+        if (b.visibility != View.VISIBLE) return null
+        return Triple(lp.x, lp.y, lp.width)
+    }
+
     /** บังคับให้ปุ่มอยู่ในจอเสมอ (กันหลุดไปค้างมุมจอ/ใต้แถบสถานะ แล้วลากคืนไม่ได้) */
     private fun clamp(c: Context, lp: WindowManager.LayoutParams, size: Int, snap: Boolean) {
         val (w, h) = screen(c)
@@ -105,6 +118,7 @@ object Floaty {
                     clamp(c, lp, size, snap = false)
                     trash?.alpha = if (overTrash(c, e.rawX, e.rawY)) 1f else 0.6f
                     try { wm?.updateViewLayout(b, lp) } catch (_: Exception) {}
+                    JarvisBar.follow()
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -117,6 +131,7 @@ object Floaty {
                     } else if (moved) {
                         clamp(c, lp, size, snap = true)
                         try { wm?.updateViewLayout(b, lp) } catch (_: Exception) {}
+                        JarvisBar.follow()
                         c.getSharedPreferences("app", Context.MODE_PRIVATE).edit()
                             .putInt("float_x", lp.x).putInt("float_y", lp.y).apply()
                     } else if (e.action == MotionEvent.ACTION_UP) togglePanel(c)

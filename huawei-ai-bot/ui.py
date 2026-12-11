@@ -6,6 +6,7 @@
    ถ้ามีหลายสถานะมารัวๆ จะแสดงแค่สถานะล่าสุด
 """
 import subprocess
+import re
 import threading
 import time
 
@@ -169,6 +170,42 @@ def speaking(text):
         return
     _state["last"] = text
     _show("🤖 ผู้ช่วย", text)
+
+
+# ชื่อเครื่องมือ/เจตนา → ภาษาไทยสั้นๆ สำหรับแถบ JARVIS ("⚙️ 2 · เข้าแชท")
+_STEP_TH = {
+    "open_app": "เปิดแอป", "close_app": "ปิดแอป", "open_chat": "เข้าแชท", "send_message": "ส่งข้อความ",
+    "send_dm": "ส่งข้อความ", "send_here": "ส่งในแชทนี้", "reply": "ตอบกลับ", "send_file": "ส่งไฟล์",
+    "send_to_app": "ส่งไฟล์", "tap": "แตะ", "tap_text": "แตะ", "tap_element": "แตะ", "type_text": "พิมพ์",
+    "swipe": "เลื่อนจอ", "scroll": "เลื่อนจอ", "press_back": "ย้อนกลับ", "go_home": "กลับหน้าโฮม",
+    "screen_task": "ทำงานในแอป", "read_screen": "อ่านหน้าจอ", "screenshot": "ดูหน้าจอ", "look_screen": "ดูหน้าจอ",
+    "web_search": "ค้นเว็บ", "search": "ค้นข้อมูล", "compose": "เขียนข้อความ", "fill_form": "กรอกฟอร์ม",
+    "setting": "ตั้งค่าเครื่อง", "notifications": "อ่านแจ้งเตือน", "device_check": "เช็คเครื่อง",
+    "analyze_file": "อ่านไฟล์", "play_music": "เปิดเพลง", "call": "โทร", "remember": "จำไว้", "forget": "ลืม",
+}
+
+
+def step_label(text):
+    """"⚙️ open_app" → "เปิดแอป" · ข้อความไทยอยู่แล้วใช้ตามเดิม"""
+    t = re.sub(r"^[^\w\u0E00-\u0E7F]+", "", str(text or "")).strip()
+    if not t:
+        return "กำลังทำ"
+    key = t.split()[0].lower()
+    if key in _STEP_TH:
+        return _STEP_TH[key]
+    if re.fullmatch(r"[a-z_]+", key):
+        return "กำลังทำ"
+    return t[:40]
+
+
+def step(n, text):
+    """ทำคำสั่งไปถึงขั้นไหนแล้ว → แถบ JARVIS ข้างปุ่มลอย"""
+    label = f"{n} · {text}" if n else str(text)
+    if _hook("step", label):
+        return None
+    if config.ANDROID_APP:
+        return _app("step", label)
+    return None
 
 
 def done(text=""):

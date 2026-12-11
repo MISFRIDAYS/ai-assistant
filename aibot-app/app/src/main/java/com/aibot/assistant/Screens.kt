@@ -639,7 +639,7 @@ class SettingsActivity : PageActivity() {
         section("✨ การแสดงผล")
         val prefs = getSharedPreferences("app", MODE_PRIVATE)
         val dc = card()
-        dc.addView(switchRow("ป๊อปอัปลอย / แผงผู้ช่วย", "แสดงตอนฟัง/ตอบขณะใช้แอปอื่น", prefs.getBoolean("popup", true)) { _, on ->
+        dc.addView(switchRow("แถบ JARVIS ข้างปุ่มลอย", "แสดงสถานะ/ขั้นตอน/คำตอบเล็กๆ ขณะใช้แอปอื่น (ไม่บังแอป)", prefs.getBoolean("popup", true)) { _, on ->
             prefs.edit().putBoolean("popup", on).apply()
         })
         dc.addView(switchRow("เปิดเครื่องแล้วเริ่มเอง", "", prefs.getBoolean("autostart", true)) { _, on ->

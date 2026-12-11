@@ -644,6 +644,13 @@ def panel_listen():
     return True
 
 
+def stop_session():
+    """แตะ ✕ บนแถบ JARVIS → จบช่วงสั่งงานต่อเนื่อง (กลับไปรอคำปลุก "จาร์วิส")"""
+    setup()
+    import voice_chat
+    voice_chat.stop_session()
+
+
 def vision_relook():
     """ปุ่ม "ดูอีกครั้ง" ในหน้ากล้อง JARVIS → ดูใหม่ + พูดบอก + ฟังคำสั่งต่อ"""
     setup()

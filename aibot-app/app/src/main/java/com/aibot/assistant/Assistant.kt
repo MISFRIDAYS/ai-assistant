@@ -243,32 +243,14 @@ object AssistantPanel {
                 "heard" -> ChatLog.setMood("💬", text, true)
                 "think" -> ChatLog.setMood("💭 กำลังคิด…", text, true)
                 "speak" -> ChatLog.setMood("🔊", text.take(80), true)
+                "step" -> ChatLog.setMood("⚙️", text, true)
                 else -> ChatLog.setMood("", "", false)
             }
             return@post
         }
-        if (state == "idle") {
-            val cur = dots?.state
-            if (cur != "error" && cur != "done") {                  // ข้อความผิดพลาด/คำตอบ ให้ค้างไว้อ่านก่อน
-                if (root != null) { main.removeCallbacks(hideTask); main.postDelayed(hideTask, 2500) }
-                dots?.state = "idle"
-            }
-            return@post
-        }
-        // บอทกำลังกดหน้าจออยู่ → ยังไม่โชว์แผง (บังช่องพิมพ์) · ผลลัพธ์/ข้อผิดพลาดโชว์ได้
-        if (root == null && System.currentTimeMillis() < Bridge.actingUntil && state != "done" && state != "error") return@post
-        if (!ensure()) return@post
-        main.removeCallbacks(hideTask)
-        dots?.state = state
-        when (state) {
-            "listen" -> { hint?.text = "กำลังฟัง… พูดได้เลย"; if (bigText?.text.isNullOrEmpty()) bigText?.text = if (Theme.jarvis) "พร้อมรับคำสั่งครับบอส" else "สวัสดีครับ มีอะไรให้ช่วยไหม?" }
-            "heard" -> { bigText?.text = text; hint?.text = "" }
-            "think" -> { hint?.text = if (text.isBlank()) "กำลังคิด…" else text }
-            "speak" -> { bigText?.text = text; hint?.text = "" }
-            "done" -> { if (text.isNotBlank()) bigText?.text = text; hint?.text = "แตะปุ่มไมค์เพื่อสั่งต่อ"; main.postDelayed(hideTask, 9000) }
-            "error" -> { bigText?.text = text; hint?.text = "แตะปุ่มไมค์เพื่อลองอีกครั้ง"; main.postDelayed(hideTask, 8000) }
-        }
-        bigText?.let { if (state == "heard" || state == "speak") Fx.enter(it) }
+        // นอกแอป: แถบ JARVIS เล็กๆ ข้างปุ่มลอย (ไม่บังแอปที่ใช้อยู่) แทนแผงใหญ่ด้านล่าง
+        JarvisBar.update(state, text)
+        return@post
     }
 
     private fun openApp() {
@@ -286,10 +268,11 @@ object AssistantPanel {
         try { Player.stop() } catch (_: Exception) {}
     }
 
-    fun showing(): Boolean = root != null
+    fun showing(): Boolean = root != null || JarvisBar.showing()
 
     /** บอทจะกดหน้าจอ → เอาแผงออกทันที (ไม่รอแอนิเมชัน) ไม่ให้บังช่องพิมพ์/ปุ่มส่งของแอปที่กำลังใช้ */
     fun hideForAction() {
+        JarvisBar.passThrough(4000)                  // แถบเล็ก: โปร่ง + แตะทะลุ ระหว่างบอทกดหน้าจอ
         val r = root ?: return
         root = null; card = null; dots = null
         main.removeCallbacks(hideTask)
@@ -298,6 +281,7 @@ object AssistantPanel {
     }
 
     fun hideNow() {
+        JarvisBar.hideNow()
         val r = root ?: return
         root = null
         main.removeCallbacks(hideTask)

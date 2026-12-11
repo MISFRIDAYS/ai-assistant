@@ -22,6 +22,12 @@ import voice
 from telegram_api import Telegram
 
 STOP_WORDS = ("จบ", "พอแล้ว", "หยุด", "เลิกคุย", "ไม่มีแล้ว", "บาย", "ลาก่อน", "แค่นี้")
+# คำจบที่ต้องพูดเป็นประโยคสั้นๆ ทั้งประโยค ("ขอบคุณครับ") — "เสร็จแล้วส่งให้แม่" ยังเป็นคำสั่ง
+STOP_PHRASES = re.compile(r"^(?:โอเค\s*)?(?:ขอบคุณ(?:มาก)?|ขอบใจ|เสร็จแล้ว|พอก่อน|ไม่มีอะไรแล้ว)"
+                          r"\s*(?:นะ|ครับ|ค่ะ|คะ|จ้า|มาก|ผม|จาร์วิส|ผู้ช่วย|\s)*$")
+SESSION_STOP = threading.Event()   # แตะ ✕ บนแถบ JARVIS → จบช่วงสั่งงานต่อเนื่อง
+SESSION_CHUNK = 15.0               # ฟังทีละช่วง (เช็คว่าผู้ใช้กด ✕ หรือยัง)
+SESSION_STRICT_AFTER = 45.0        # เงียบนานเกินนี้ → รับเฉพาะเสียงที่ถอดได้ชัด (กันเสียงทีวีในช่วงยาว)
 YES_WORDS = ("ใช่", "ตกลง", "ยืนยัน", "เอา", "ได้", "โอเค", "ok", "ส่งเลย", "ทำเลย", "อนุญาต")
 VOICE_HINT = ("[ผู้ใช้คุยด้วยเสียง (ข้อความถอดจากเสียง อาจสะกดเพี้ยน ให้ตีความตามบริบท) "
               "คำตอบจะถูกพูดออกลำโพง: พูดเหมือนคนคุยกันจริงๆ ต่อหน้า ประโยคสั้น เป็นธรรมชาติ 1-2 ประโยค "
@@ -73,6 +79,8 @@ class VoiceCtx:
     def status(self, text):
         """เริ่มทำงาน (เรียก tool) → ถ้ายังไม่ได้พูดอะไร ให้ตอบรับทันที ผู้ใช้จะได้รู้ว่ากำลังทำ"""
         self.acting = True                       # กำลังสั่งงานเครื่อง → ห้ามนับเสียงตัวเอง ("โอเคครับ") เป็นการพูดแทรก
+        self.steps = getattr(self, "steps", 0) + 1
+        ui.step(self.steps, ui.step_label(text))      # แถบ JARVIS: "⚙️ 2 · เข้าแชท"
         sp = self.speaker
         if sp is not None and sp.count == 0 and not getattr(sp, "_acked", False):
             sp._acked = True
@@ -263,8 +271,10 @@ def set_always(on):
         os.remove(p)
 
 
-def listen_text(timeout=None, beep=True, max_seconds=15.0, accurate=True, check_owner=True):
-    """ฟังจนผู้ใช้พูดจบ แล้วคืนข้อความ ("" ถ้าไม่มีใครพูดภายใน timeout)"""
+def listen_text(timeout=None, beep=True, max_seconds=15.0, accurate=True, check_owner=True, keep_ui=False):
+    """ฟังจนผู้ใช้พูดจบ แล้วคืนข้อความ ("" ถ้าไม่มีใครพูดภายใน timeout)
+    keep_ui: อยู่ในช่วงสั่งงานต่อเนื่อง → เงียบแล้วไม่ต้องซ่อนแถบ JARVIS (ยังฟังอยู่)"""
+    _idle = (lambda: ui.listening()) if keep_ui else ui.idle
     if beep:
         voice.beep()
     ui.listening()
@@ -284,18 +294,18 @@ def listen_text(timeout=None, beep=True, max_seconds=15.0, accurate=True, check_
             ui.heard(g)
             voice._last.update(engine="Google", dropped="")
         else:
-            ui.idle()
+            _idle()
         return g
     t0 = time.time()
     end_sil = max(1.2, config.VAD_END_SILENCE)          # เว้นจังหวะคิดระหว่างพูดได้ ไม่ตัดเร็วเกิน
     while True:
         left = None if timeout is None else timeout - (time.time() - t0)
         if left is not None and left <= 0.3:
-            ui.idle()
+            _idle()
             return ""
         pcm = get_mic().utterance(wait_timeout=left, max_seconds=max_seconds, end_silence=end_sil)
         if not pcm:
-            ui.idle()
+            _idle()
             return ""
         # เสียงสั้นๆ (เสียง "ครับ" ของบอทเอง/เคาะ/เสียงคนอื่น) → ไม่จบการฟัง ฟังต่อจนหมดเวลา
         if audio_stream.is_speechy(pcm, getattr(get_mic(), "noise", 0.0)) and \
@@ -523,7 +533,7 @@ def quick_command(text, ctx):
 
 def is_stop(text):
     t = text.strip(" .!")
-    return any(t.startswith(w) or t == w for w in STOP_WORDS)
+    return any(t.startswith(w) or t == w for w in STOP_WORDS) or bool(STOP_PHRASES.match(t))
 
 
 def followup_ok(text):
@@ -571,22 +581,43 @@ def _screen_changed(scan=False):
         pass
 
 
+def session_on():
+    """ช่วงสั่งงานต่อเนื่อง: เรียกชื่อครั้งเดียว แล้วสั่งได้เรื่อยๆ จนกว่าจะบอก "พอแล้ว" หรือเงียบ 2 นาที"""
+    return not (config.WAKE_EACH_TIME and not always_listen())
+
+
+def stop_session():
+    SESSION_STOP.set()
+
+
+def _clear_text(text):
+    return re.sub(r"^\s*(ครับผม|ครับ|ค่ะ|คะ)[\s,.]*", "", text or "").strip()
+
+
 def conversation(ctx, first_text=None, follow_timeout=None):
-    """คุยต่อเนื่อง: ตอบแล้วฟังต่อโดยไม่ต้องเรียกชื่อ จนกว่าจะเงียบเกินเวลา"""
+    """คุยต่อเนื่อง: เรียกชื่อครั้งเดียว แล้วสั่งต่อได้เรื่อยๆ โดยไม่ต้องเรียกชื่อ
+    จบเมื่อ: พูด "พอแล้ว/ขอบคุณ/แค่นี้" · แตะ ✕ บนแถบ JARVIS · เงียบเกิน VOICE_SESSION_IDLE (2 นาที)"""
     follow_timeout = follow_timeout or config.FOLLOWUP_SECONDS
+    idle_limit = max(follow_timeout, config.VOICE_SESSION_IDLE) if session_on() else follow_timeout
+    SESSION_STOP.clear()
     text = first_text
     deadline = None
+    last_cmd = time.time()
     just_called = first_text is None              # เพิ่งเรียก "เฮ้ยผู้ช่วย" แล้วรอคำสั่ง → ไม่ต้องเช็กเสียงเจ้าของซ้ำ
     while True:
         heard_follow = False
         if text is None:
             if deadline is None:
-                deadline = time.time() + (max(follow_timeout, 30) if _vision_live() else follow_timeout)
+                deadline = time.time() + (max(idle_limit, 30) if _vision_live() else idle_limit)
+            if SESSION_STOP.is_set():
+                log("✋ ผู้ใช้กดจบช่วงสั่งงาน")
+                return
             left = deadline - time.time()
             if left > 0.5:
                 _screen_changed(scan=True)        # ดูจอหลังทำคำสั่งก่อนเสร็จ (ทำคู่กับการฟัง ไม่เพิ่มเวลารอ)
             try:
-                text = listen_text(timeout=left, beep=config.VOICE_BEEP, check_owner=not just_called) if left > 0.5 else ""
+                text = listen_text(timeout=min(left, SESSION_CHUNK), beep=config.VOICE_BEEP,
+                                   check_owner=not just_called, keep_ui=True) if left > 0.5 else ""
             except RuntimeError as e:
                 if not mic_closed(e):
                     raise
@@ -594,22 +625,34 @@ def conversation(ctx, first_text=None, follow_timeout=None):
                 return
             heard_follow = not just_called
             just_called = False
+            if not text and deadline - time.time() > 0.5 and not SESSION_STOP.is_set():
+                text = None                       # ยังอยู่ในช่วงสั่งงาน → ฟังช่วงต่อไป
+                continue
         if not text:
             return
         if heard_follow and not followup_ok(text):
             log("👂 (ฟังต่อ) ข้าม — น่าจะไม่ใช่คำสั่งถึงผู้ช่วย:", text[:60])
             text = None
             continue
+        lp = voice._last.get("logprob")
+        if heard_follow and time.time() - last_cmd > SESSION_STRICT_AFTER and lp is not None and lp < -0.6 \
+                and not find_wake(text)[0]:
+            log("👂 (เงียบมานาน) ข้าม — ฟังไม่ชัดพอ:", text[:60])
+            text = None
+            continue
         deadline = None
+        last_cmd = time.time()
         # เสียง "ครับ" ของบอทเองที่ไมค์ได้ยิน (ตอนตอบรับแบบไม่ปิดไมค์) → ตัดทิ้ง
-        text = re.sub(r"^\s*(ครับผม|ครับ|ค่ะ|คะ)[\s,.]*", "", text).strip()
+        text = _clear_text(text)
         if not text:
             text = None
             continue
         if is_stop(text):
             import voice_profile
+            ui.done(f"ได้{voice_profile.pol()} เรียก \"จาร์วิส\" ได้ตลอดนะ")
             voice.say(f"ได้{voice_profile.pol()} ไว้คุยกันใหม่นะ")
             return
+        ctx.steps = 0                         # นับขั้นตอนของคำสั่งนี้ใหม่ (แสดงบนแถบ JARVIS)
         if config.QUICK_COMMANDS:
             tq = time.time()
             try:
@@ -628,14 +671,14 @@ def conversation(ctx, first_text=None, follow_timeout=None):
                     pass
                 ui.done(quick)                # ข้อความเต็มแสดงบนจอ
                 voice.say(voice.speakable(quick))   # พูดแค่ช่วงแรก (ไม่อ่านรายการยาวทั้งหมด)
-                if config.WAKE_EACH_TIME and not always_listen():
+                if not session_on():
                     return                    # ต้องเรียก "เฮ้ยผู้ช่วย" ใหม่ทุกคำสั่ง (ไม่ฟังต่อเอง)
                 text = None
                 continue
         text = answer(text, ctx) or None      # ถ้าผู้ใช้พูดแทรก → ทำคำสั่งใหม่ต่อทันที
-        if text is None and config.WAKE_EACH_TIME and not always_listen():
+        last_cmd = time.time()
+        if text is None and not session_on():
             return
-
 
 def _norm(t):
     return re.sub(r"[\s,.!?ๆ]", "", t)
