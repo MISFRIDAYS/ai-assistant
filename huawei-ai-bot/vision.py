@@ -71,13 +71,15 @@ def _owner():
 # ================================================================ AI ที่ดูรูปได้
 
 _gv = {"model": None, "checked": 0.0}
+GROQ_VISION_DEFAULT = "meta-llama/llama-4-scout-17b-16e-instruct"
 
 
 def _groq_vision_model():
     """รุ่นของ Groq ที่ดูรูปได้ (ตรวจจากรายชื่อจริง จำไว้ 6 ชม.)"""
     if os.environ.get("GROQ_VISION_MODEL"):
         return os.environ["GROQ_VISION_MODEL"]
-    if time.time() - _gv["checked"] < 6 * 3600:
+    # หาเจอ → จำ 6 ชม. · หาไม่เจอ/เน็ตสะดุด → ลองใหม่ใน 10 นาที (ไม่ข้าม Groq ทั้งวันเพราะพลาดครั้งเดียว)
+    if time.time() - _gv["checked"] < (6 * 3600 if _gv["model"] else 600):
         return _gv["model"]
     _gv["checked"] = time.time()
     try:
@@ -87,7 +89,7 @@ def _groq_vision_model():
         pick.sort(key=lambda m: (0 if "scout" in m else 1, m))
         _gv["model"] = pick[0] if pick else None
     except Exception:  # noqa: BLE001
-        _gv["model"] = None
+        _gv["model"] = GROQ_VISION_DEFAULT                # อ่านรายชื่อรุ่นไม่ได้ → ลองรุ่นที่รู้จักไปก่อน
     return _gv["model"]
 
 
@@ -204,13 +206,14 @@ def ask_images(prompt, paths, quality=False):
         try:
             import requests
             import ollama_client
-            r = requests.post(config.OLLAMA_URL.split(",")[0].strip().rstrip("/") + "/api/chat", timeout=120,
+            r = requests.post(config.OLLAMA_URL.split(",")[0].strip().rstrip("/") + "/api/chat", timeout=(5, 120),
                               headers=ollama_client.auth_headers(), json={
                 "model": model, "stream": False,
                 "messages": [{"role": "user", "content": prompt, "images": imgs}]})
             return r.json().get("message", {}).get("content", "")
         except Exception as e:  # noqa: BLE001
-            errs.append(f"Ollama: {e}")
+            down = re.search(r"ConnectionError|ConnectTimeout|Max retries|NewConnection|refused|timed out", f"{type(e).__name__} {e}")
+            errs.append("Ollama: คอมที่บ้านต่อไม่ได้" if down else f"Ollama: {e}")
     if errs:
         raise RuntimeError("; ".join(errs)[:300])
     return None
@@ -327,6 +330,16 @@ LOOK_PROMPT = ("นี่คือภาพจากกล้องที่ผ�
                "ถ้าภาพมืด/เบลอ/มองไม่ออก ให้บอกตรงๆ และแนะนำให้ถือนิ่งๆ ใกล้กล้องขึ้น · ไม่ระบุตัวตนคนในภาพ")
 
 
+def _no_ai_msg(err=""):
+    """ดูรูปไม่ได้ → บอกสาเหตุ + ทางแก้แบบคนอ่านเข้าใจ (ไม่โชว์ error ยาวๆ)"""
+    if "คอมที่บ้านต่อไม่ได้" in err and not re.search(r"Groq|Gemini|Claude|Cloud", err):
+        return ("📷 เห็นภาพแล้ว แต่ตอนนี้ต่อคอมที่บ้านไม่ได้ (ตัวดูรูปอยู่บนคอม) — เปิดคอม/Ollama ไว้ "
+                "หรือใส่คีย์ Gemini (ฟรี) ที่ ⚙️ ตั้งค่า → สมอง AI เพื่อให้ดูรูปได้ทุกที่ไม่ต้องพึ่งคอม")
+    if err:
+        return f"📷 เห็นภาพแล้ว แต่ให้ AI ดูไม่ได้ ({err[:140]}) — ใส่คีย์ Gemini (ฟรี) จะดูรูปได้เสถียรที่สุด"
+    return "📷 เปิดกล้องแล้ว แต่ยังไม่มี AI ที่ดูรูปได้ — ใส่คีย์ Gemini (ฟรี) ที่ ⚙️ ตั้งค่า → สมอง AI"
+
+
 def live():
     """ตอนนี้เปิดหน้ากล้องสดดูอยู่ไหม"""
     if not _live["on"]:
@@ -408,10 +421,9 @@ def look_live(ctx=None, front=False):
         ans = ask_images(LOOK_PROMPT, [path])
     except Exception as e:  # noqa: BLE001
         ans = None
-        err = str(e)[:120]
+        err = str(e)
     if not ans:
-        msg = (f"📷 เห็นภาพแล้ว แต่ให้ AI ดูไม่ได้ ({err})" if err else
-               "📷 เปิดกล้องแล้ว แต่ต้องเปิด AI ที่ดูรูปได้ก่อน (Gemini ฟรี / Groq / Claude)")
+        msg = _no_ai_msg(err)
         _show(msg)
         return msg
     import polite
@@ -444,9 +456,13 @@ def live_ask(question, ctx=None):
                          "(แปล = แปลข้อความในภาพ · ราคา = ประมาณราคาในไทยเป็นบาท บอกว่าเป็นค่าประมาณ · "
                          "วิธีใช้/วิธีทำ = บอกเป็นขั้นตอนสั้นๆ) ถ้าในภาพไม่เห็นสิ่งที่ถาม บอกตรงๆ", [path])
     except Exception as e:  # noqa: BLE001
-        return f"📷 ให้ AI ดูไม่ได้ ({str(e)[:120]})"
+        msg = _no_ai_msg(str(e))
+        _show(msg)
+        return msg
     if not ans:
-        return "📷 ต้องเปิด AI ที่ดูรูปได้ก่อน (Gemini ฟรี / Groq / Claude)"
+        msg = _no_ai_msg()
+        _show(msg)
+        return msg
     import polite
     ans = polite.fix(ans.strip())
     _live["desc"] = ans

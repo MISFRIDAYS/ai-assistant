@@ -187,6 +187,33 @@ class TestLiveVision(unittest.TestCase):
             self.assertIn("ปิดกล้อง", vision.handle_text("ปิดกล้อง", AppCtx()))
             self.assertFalse(vision.live())
 
+    def test_pc_offline_gives_clear_advice(self):
+        import vision
+        p = self._patch(None)
+        with p[0], p[1], mock.patch.object(vision, "ask_images",
+                                           side_effect=RuntimeError("Ollama: คอมที่บ้านต่อไม่ได้")), p[3], \
+                tempfile.TemporaryDirectory() as d, mock.patch.object(config, "DATA_DIR", d):
+            r = vision.handle_text("ดูนี่หน่อย", AppCtx())
+        self.assertIn("ต่อคอมที่บ้านไม่ได้", r)
+        self.assertIn("Gemini", r)
+        self.assertNotIn("HTTPConnectionPool", r)
+
+    def test_ollama_unreachable_is_summarised(self):
+        import requests
+        import vision
+        with tempfile.TemporaryDirectory() as d:
+            img = os.path.join(d, "a.jpg")
+            with open(img, "wb") as f:
+                f.write(b"jpg")
+            with mock.patch.multiple(config, GROQ_API_KEY="", GEMINI_API_KEY="", ANTHROPIC_API_KEY="",
+                                     CLOUD_API_KEY="", OLLAMA_URL="http://100.70.132.127:11434",
+                                     OLLAMA_MODEL="gemma3"), \
+                    mock.patch.object(requests, "post", side_effect=requests.exceptions.ConnectionError(
+                        "HTTPConnectionPool(host='100.70.132.127', port=11434): Max retries exceeded")):
+                with self.assertRaises(RuntimeError) as cm:
+                    vision.ask_images("x", [img])
+        self.assertIn("คอมที่บ้านต่อไม่ได้", str(cm.exception))
+
     def test_not_from_telegram_or_attached_photo(self):
         import vision
 
