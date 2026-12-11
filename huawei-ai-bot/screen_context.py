@@ -25,9 +25,21 @@ def _lab(e):
     return (e.get("text") or e.get("desc") or "").strip()
 
 
+def _own_front():
+    """หน้าจอของแอป JARVIS เอง (แชท/กล้อง/ตั้งค่า) อยู่ข้างหน้า → ห้ามอ่านจอ
+    (การอ่านจอจะถอยแอปไปเบื้องหลัง → ผู้ใช้หลุดจากแอป/หน้ากล้องปิดเอง)"""
+    try:
+        import android_shim
+        return bool(android_shim.bridge().ownUiFront())
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def snapshot():
     """อ่านหน้าจอตอนนี้ (ไม่ถ่ายภาพ เร็ว ~0.3 วิ) → dict"""
     if not config.ANDROID_APP or config.MOCK_PHONE:
+        return None
+    if _own_front():
         return None
     import phone_tools
     pkg = phone_tools._fg() or ""

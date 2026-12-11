@@ -607,21 +607,27 @@ def conversation(ctx, first_text=None, follow_timeout=None):
     while True:
         heard_follow = False
         if text is None:
-            if deadline is None:
+            first_chunk = deadline is None            # รอบแรกหลังทำคำสั่ง (ไม่ใช่ช่วงเงียบที่ฟังต่อ)
+            if first_chunk:
                 deadline = time.time() + (max(idle_limit, 30) if _vision_live() else idle_limit)
             if SESSION_STOP.is_set():
                 log("✋ ผู้ใช้กดจบช่วงสั่งงาน")
                 return
             left = deadline - time.time()
-            if left > 0.5:
-                _screen_changed(scan=True)        # ดูจอหลังทำคำสั่งก่อนเสร็จ (ทำคู่กับการฟัง ไม่เพิ่มเวลารอ)
+            if left > 0.5 and first_chunk:
+                # ดูจอหลังทำคำสั่งก่อนเสร็จ (ทำคู่กับการฟัง ไม่เพิ่มเวลารอ) — ครั้งเดียวต่อคำสั่ง
+                # ไม่อ่านจอซ้ำทุกช่วงเงียบ (อ่านจอบ่อย = แถบกระพริบ + เปลืองแบต)
+                _screen_changed(scan=True)
             try:
-                text = listen_text(timeout=min(left, SESSION_CHUNK), beep=config.VOICE_BEEP,
+                text = listen_text(timeout=min(left, SESSION_CHUNK), beep=config.VOICE_BEEP and first_chunk,
                                    check_owner=not just_called, keep_ui=True) if left > 0.5 else ""
             except RuntimeError as e:
                 if not mic_closed(e):
                     raise
                 log("🎙️ ไมค์ถูกปิดระหว่างฟังต่อ → จบการคุย")     # ผู้ใช้กดปิดไมค์เอง ไม่ใช่บั๊ก
+                return
+            if SESSION_STOP.is_set():                 # แตะ ✕ ระหว่างกำลังฟัง → ไม่ทำคำสั่งที่เพิ่งได้ยิน
+                log("✋ ผู้ใช้กดจบช่วงสั่งงาน (ทิ้งคำที่ได้ยิน)")
                 return
             heard_follow = not just_called
             just_called = False
@@ -1007,7 +1013,7 @@ def wake_loop(ctx):
             log("⚠️", e)
             _tell_stt_error(e)
             time.sleep(3)
-        except Exception as e:  # noqa: BLE001
+        except Exception:  # noqa: BLE001
             import traceback
             log("❗ wake_loop error (ข้ามไป):", traceback.format_exc()[-800:])
             import self_heal

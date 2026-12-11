@@ -48,6 +48,7 @@ class FakeBridge:
                     "micStart": True, "canWriteSettings": True, "pollEvents": "[]", "resolve": "com.x/.Y",
                     "startIntent": "Starting: Intent {}", "memInfo": '{"total": 8000000000, "avail": 3000000000}',
                     "prop": "HUAWEI", "settingsGet": "1", "wifiEnabled": True, "notifReply": True, "lastViaIme": False,
+                    "ownUiFront": False,                      # แอปอื่นอยู่หน้าจอ (ไม่ใช่หน้าของ JARVIS เอง)
                     }.get(name, True)
         return f
 

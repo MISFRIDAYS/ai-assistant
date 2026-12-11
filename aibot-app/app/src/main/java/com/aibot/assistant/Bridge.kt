@@ -65,8 +65,14 @@ object Bridge {
     }
     @JvmStatic fun sdk(): Int = Build.VERSION.SDK_INT
 
+    private val logLock = Any()
+
     @JvmStatic fun log(msg: String) {
         Log.i("AiBot", msg)
+        synchronized(logLock) { writeLog(msg) }
+    }
+
+    private fun writeLog(msg: String) {
         try {
             val f = File(app.filesDir, "data/app.log")
             f.parentFile?.mkdirs()
@@ -80,6 +86,9 @@ object Bridge {
     @JvmStatic fun post(role: String, text: String) = ChatLog.add(role, text)
 
     @JvmStatic fun appVisible(): Boolean = MainActivity.visible
+
+    /** หน้าจอของแอปเอง (แชท/กล้อง/ตั้งค่า) อยู่ข้างหน้า → Python ห้ามอ่านจอเบื้องหลัง (อ่านจอ = ถอยแอปไปข้างหลัง) */
+    @JvmStatic fun ownUiFront(): Boolean = App.top?.let { it !is ListenActivity } ?: false
 
     // ============================================================ เปิด/ปิดผู้ช่วยทั้งระบบ (ปุ่ม ⏻)
 
@@ -258,9 +267,12 @@ object Bridge {
     /** บอทกำลังกดหน้าจอถึงเวลานี้ (ms) — ระหว่างนี้แผงผู้ช่วยไม่โผล่มาบังปุ่ม/ช่องพิมพ์ของแอปอื่น */
     @Volatile @JvmStatic var actingUntil = 0L
 
-    @JvmStatic fun away() {
-        actingUntil = System.currentTimeMillis() + 4000
-        if (AssistantPanel.showing()) {                 // แผงผู้ช่วยลอยอยู่ล่างจอ → บังช่องพิมพ์แชท (แตะแล้วโดนแผงแทน)
+    @JvmStatic fun away() { away(true) }
+
+    /** touch = false: แค่อ่านจอ (ไม่ต้องทำแถบ JARVIS ให้โปร่ง/รอ — แถบไม่อยู่ในผลอ่านจออยู่แล้ว) */
+    fun away(touch: Boolean) {
+        if (touch) actingUntil = System.currentTimeMillis() + 4000
+        if (touch && AssistantPanel.showing()) {        // แถบ/แผงผู้ช่วยลอยอยู่ → บังปุ่ม/ช่องพิมพ์ (แตะแล้วโดนแผงแทน)
             val h = CountDownLatch(1)
             main.post { try { AssistantPanel.hideForAction() } finally { h.countDown() } }
             h.await(1, TimeUnit.SECONDS)
@@ -277,7 +289,7 @@ object Bridge {
         Thread.sleep(800)
     }
 
-    @JvmStatic fun dump(): String { away(); return ScreenService.inst?.dumpXml() ?: "" }
+    @JvmStatic fun dump(): String { away(false); return ScreenService.inst?.dumpXml() ?: "" }
     @JvmStatic fun tap(x: Int, y: Int): Boolean { away(); return ScreenService.inst?.tap(x.toFloat(), y.toFloat()) ?: false }
     @JvmStatic fun longTap(x: Int, y: Int, ms: Int): Boolean {
         away(); return ScreenService.inst?.tap(x.toFloat(), y.toFloat(), ms.toLong()) ?: false

@@ -201,15 +201,30 @@ def _perf_tool(name, ok):
 
 
 _reach = {"t": 0.0, "ok": True}
+_reach_busy = threading.Lock()
 
 
 def ollama_reachable(ttl=60):
     """คอมที่บ้านเปิด Ollama อยู่และต่อถึงไหม (เช็คเร็ว 0.8 วิ จำผลไว้ 1 นาที)
-    นอกบ้าน/คอมปิด → ใช้ตัวสำรอง (คลาวด์) ทันที ไม่ต้องรอหมดเวลา 5+ วิทุกคำสั่ง"""
+    นอกบ้าน/คอมปิด → ใช้ตัวสำรอง (คลาวด์) ทันที ไม่ต้องรอหมดเวลา 5+ วิทุกคำสั่ง
+    ผลเก่าเกิน 1 นาที → ตอบผลเดิมทันที แล้วเช็กใหม่เบื้องหลัง (คำสั่งไม่ต้องรอ) · ครั้งแรก/เปลี่ยนที่อยู่ → เช็กเลย"""
     if config.MOCK_PHONE:                       # เทสต์: เครือข่ายจำลอง ถือว่าต่อได้
         return True
-    if time.time() - _reach["t"] < ttl:
+    if time.time() - _reach["t"] < ttl and _reach.get("url") == config.OLLAMA_URL:
         return _reach["ok"]
+    if _reach["t"] and _reach.get("url") == config.OLLAMA_URL:
+        if _reach_busy.acquire(blocking=False):
+            def bg():
+                try:
+                    _probe_ollama()
+                finally:
+                    _reach_busy.release()
+            threading.Thread(target=bg, daemon=True, name="ollama-reach").start()
+        return _reach["ok"]
+    return _probe_ollama()
+
+
+def _probe_ollama():
     import socket
     from urllib.parse import urlparse
     ok = False
@@ -224,7 +239,7 @@ def ollama_reachable(ttl=60):
     if ok != _reach["ok"]:
         print(time.strftime("[%H:%M:%S]"), "🖥️ คอมที่บ้าน " + ("ต่อได้ → ใช้ Ollama" if ok else
                                                               "ต่อไม่ได้ (นอกบ้าน/ปิดคอม) → ใช้ตัวสำรอง"), flush=True)
-    _reach.update(t=time.time(), ok=ok)
+    _reach.update(t=time.time(), ok=ok, url=config.OLLAMA_URL)
     return ok
 
 

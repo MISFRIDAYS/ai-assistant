@@ -299,7 +299,7 @@ def test_plugin(spec):
         api = Api(spec.get("slug", "x"), fake=True)
         box = {}
 
-        def go():
+        def go(box=box, say=say, api=api):
             try:
                 box["r"] = env["run"](say, api)
             except Exception as e:  # noqa: BLE001

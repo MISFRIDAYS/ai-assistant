@@ -117,6 +117,7 @@ object ChatLog {
         }
     }
 
+    @Synchronized
     fun add(role: String, text: String) {
         // ข้อความสถานะซ้อนกันได้แค่อันเดียว (ไม่รกหน้าจอ)
         if (role == "status" && items.isNotEmpty() && items.last().role == "status") items.removeAt(items.size - 1)

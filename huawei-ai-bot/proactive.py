@@ -165,7 +165,7 @@ def unread_line(max_people=4):
         return None if got is None else ""
     people = [f"{u['title']} ({u['app']})" for u in got[:max_people]]
     more = f" และอีก {len(got) - max_people} คน" if len(got) > max_people else ""
-    return f"💬 มีข้อความที่ยังไม่อ่านจาก " + ", ".join(people) + more
+    return "💬 มีข้อความที่ยังไม่อ่านจาก " + ", ".join(people) + more
 
 
 # ================================================================ สรุปตอนเช้า
@@ -345,7 +345,7 @@ def _read_out(got, who_label=None):
     except Exception:  # noqa: BLE001
         pass
     head = f"💬 ข้อความที่ยังไม่อ่าน {len(got)} คน{_p()}\n" if len(got) > 1 else ""
-    return head + "\n".join(lines) + more + f"\nจะตอบ บอกได้เลย เช่น \"ตอบกลับว่า เดี๋ยวโทรกลับ\""
+    return head + "\n".join(lines) + more + "\nจะตอบ บอกได้เลย เช่น \"ตอบกลับว่า เดี๋ยวโทรกลับ\""
 
 
 def handle_text(text, ctx=None):

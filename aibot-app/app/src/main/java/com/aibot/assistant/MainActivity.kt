@@ -444,7 +444,6 @@ class MainActivity : Activity() {
         row(R.drawable.ic_e_sparkle, "ปุ่มลอย (คุยเหนือแอปอื่น)") { toggleFloaty() }
         row(R.drawable.ic_ui_chat, "ตอบกลับอัตโนมัติ") { startActivity(Intent(a, AutoReplyActivity::class.java)) }
         row(R.drawable.ic_e_doc, "บันทึกการทำงาน") { startActivity(Intent(a, LogActivity::class.java)) }
-        row(R.drawable.ic_e_refresh, "ตรวจอัปเดตแอป") { Updater.check(a, true) }
         row(R.drawable.ic_e_help, "JARVIS ทำอะไรได้บ้าง") { help() }
         return sv
     }
@@ -660,7 +659,7 @@ class MainActivity : Activity() {
         BotService.start(this)                // ยืนยันบริการเบื้องหน้า (ให้ไมค์ทำงานตอนแอปเปิดอยู่)
         Floaty.pause()                        // อยู่ในแอปเอง → ซ่อนปุ่มลอย
         refreshTiles()
-        Updater.check(this, false)            // มีเวอร์ชันใหม่บน GitHub → ถามอัปเดตทับ
+        // ไม่ตรวจอัปเดตจาก GitHub เองแล้ว (เอากล่อง "อัปเดตแอป" ออกตามที่ผู้ใช้ขอ — ติดตั้ง APK ใหม่ทับเองได้)
         list.postDelayed({
             if (!visible || isFinishing || isDestroyed) return@postDelayed
             if (crashDlg?.isShowing == true) return@postDelayed

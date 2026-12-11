@@ -249,6 +249,60 @@ def local_stt_ready():
     return bool(local_urls())
 
 
+# ---- เช็กคอมที่บ้านอยู่เบื้องหลัง: คอมปิด → ไม่ให้คำสั่งเสียงต้องรอหมดเวลาเชื่อมต่อ (3-6 วิ) ทุกนาที
+LOCAL_PROBE_EVERY = 30.0
+_pc_watch = {"started": False}
+
+
+def _tcp_alive(url, timeout=1.0):
+    """ต่อพอร์ตของคอมได้ไหม (แค่เปิดการเชื่อมต่อ ไม่ส่งเสียง) — เร็ว ไม่กินโควตา"""
+    import socket
+    from urllib.parse import urlparse
+    try:
+        u = urlparse(url)
+        if not u.hostname:
+            return False
+        with socket.create_connection((u.hostname, u.port or (443 if u.scheme == "https" else 80)), timeout=timeout):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
+def probe_local():
+    """เช็กว่าคอมที่บ้านเปิดอยู่ไหม → ต่อได้: ใช้คอมอีกครั้งทันที · ต่อไม่ได้: พักคอมไว้ (ใช้ตัวสำรองโดยไม่ต้องรอ)
+    คืน url ที่ต่อได้ หรือ None"""
+    urls = local_urls()
+    if not urls:
+        return None
+    for url in urls:
+        if _tcp_alive(url):
+            _last["local_url"] = url
+            if _last.get("local_fail") != "other":   # พักเพราะต่อไม่ติด → เปิดใช้คืน (ไม่ใช่เพราะคอมตอบช้า/error)
+                _off.pop("local", None)
+            return url
+    _off["local"] = time.time() + max(config.LOCAL_STT_PAUSE, LOCAL_PROBE_EVERY + 15)
+    _last["local_fail"] = "connect"
+    return None
+
+
+def _watch_local():
+    while True:
+        try:
+            if local_urls():
+                probe_local()
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(LOCAL_PROBE_EVERY)
+
+
+def start_local_watch():
+    """เริ่มเฝ้าคอมที่บ้าน (ครั้งเดียว) — เรียกตอนเริ่มฟังคำปลุก"""
+    if config.MOCK_PHONE or _pc_watch["started"] or not local_urls():
+        return
+    _pc_watch["started"] = True
+    threading.Thread(target=_watch_local, daemon=True, name="pc-stt-watch").start()
+
+
 def gemini_stt_ready():
     """Gemini (คีย์ฟรีจาก aistudio.google.com) — ภาษาไทยแม่นกว่า Whisper ช้ากว่านิดหน่อย"""
     return bool(config.GEMINI_API_KEY)
@@ -368,6 +422,7 @@ def _transcribe_local(path):
     if good in urls:                     # ที่อยู่ที่เพิ่งใช้ได้ลองก่อน (เช่น ปิด Tailscale อยู่ → ไม่ต้องรอ IP 100.x ทุกประโยค)
         urls.remove(good)
         urls.insert(0, good)
+    only_connect = True                  # ทุกที่อยู่ต่อไม่ติดเลย (คอมปิด/นอกบ้าน) ≠ คอมตอบช้า/error
     for url in urls:
         try:
             with open(path, "rb") as f:
@@ -378,15 +433,20 @@ def _transcribe_local(path):
                     timeout=(3, config.LOCAL_STT_TIMEOUT))
         except requests.RequestException as e:
             last = f"{url.split('/v1/')[0]} ต่อไม่ได้ ({e.__class__.__name__})"
+            if not isinstance(e, requests.ConnectionError):
+                only_connect = False
             continue
         if r.status_code != 200:
             last = f"{r.status_code}: {r.text[:200]}"
+            only_connect = False
             continue
         data = _json_utf8(r)
         text = fix_mojibake((data.get("text") or "").strip())
         _last["stt_time"] = time.time() - t0
         _last["local_url"] = url
+        _last["local_fail"] = ""
         return _judge(text, data.get("segments") or [], prompt, "คอม (Whisper)")
+    _last["local_fail"] = "connect" if only_connect else "other"
     _off["local"] = time.time() + config.LOCAL_STT_PAUSE
     raise VoiceError(f"Whisper บนคอม: {last} — ใช้ตัวสำรองไปก่อน")
 
@@ -900,6 +960,7 @@ def warmup():
                 pass
     if not config.MOCK_PHONE:
         threading.Thread(target=_w, daemon=True).start()
+        start_local_watch()
 
 
 def _player():

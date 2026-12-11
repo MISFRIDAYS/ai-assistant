@@ -22,6 +22,7 @@ object Mic {
     @Volatile var running = false
     @Volatile var lastError = ""
     @Volatile var level = 0f                       // ความดังล่าสุด (ใช้ขยับจุดสีบนแผงผู้ช่วย)
+    @Volatile private var gen = 0                  // รอบการเปิดไมค์ (ตัวอ่านเสียงรอบเก่าต้องหยุด แม้เปิดใหม่เร็ว)
 
     @SuppressLint("MissingPermission")
     @Synchronized
@@ -36,13 +37,14 @@ object Mic {
             }
             r.startRecording()
             rec = r
+            val my = ++gen
             running = true
             q.clear()
             th = Thread {
                 val buf = ByteArray(FRAME)
-                while (running) {
+                while (running && gen == my) {
                     var got = 0
-                    while (got < FRAME && running) {
+                    while (got < FRAME && running && gen == my) {
                         val n = r.read(buf, got, FRAME - got)
                         if (n <= 0) { Thread.sleep(5); continue }
                         got += n
@@ -53,6 +55,7 @@ object Mic {
                         val v = ((buf[k].toInt() and 0xFF) or (buf[k + 1].toInt() shl 8)).toShort().toInt()
                         sum += (v * v).toDouble(); k += 2
                     }
+                    if (gen != my) break
                     level = Math.sqrt(sum / (FRAME / 2)).toFloat()
                     if (!q.offer(buf.copyOf())) { q.poll(); q.offer(buf.copyOf()) }
                 }
@@ -71,6 +74,7 @@ object Mic {
     @Synchronized
     fun stop() {
         running = false
+        gen++
         try { rec?.stop() } catch (_: Exception) {}
         try { rec?.release() } catch (_: Exception) {}
         rec = null

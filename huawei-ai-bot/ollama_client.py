@@ -108,7 +108,7 @@ def _post(body, stream):
         raise OllamaError(f"โมเดล {body.get('model')} ใช้เครื่องมือ (เปิดแอป/สั่งเครื่อง) ไม่ได้ — "
                           "เปลี่ยน OLLAMA_MODEL เป็นรุ่นที่รองรับ tools เช่น qwen3.5:9b")
     if r.status_code in (401, 403):
-        raise OllamaError(f"401 คีย์ Ollama Cloud ไม่ถูกต้อง — ตั้ง OLLAMA_API_KEY ใหม่ (ollama.com/settings/keys)")
+        raise OllamaError("401 คีย์ Ollama Cloud ไม่ถูกต้อง — ตั้ง OLLAMA_API_KEY ใหม่ (ollama.com/settings/keys)")
     if r.status_code == 429:
         raise OllamaError(f"Ollama Cloud ใช้โควตาเต็ม/คิวเต็มชั่วคราว: {text[:120]}")
     if r.status_code == 404:

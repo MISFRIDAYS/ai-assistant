@@ -615,7 +615,8 @@ def panel_listen():
         mic = None
         try:
             ui.listening()
-            voice_chat.hold_mic(90)                    # ลูปคำปลุกห้ามปิดไมค์ระหว่างแผงฟัง
+            # ลูปคำปลุกห้ามปิดไมค์ระหว่างช่วงสั่งงาน (ฟังต่อได้จนเงียบ VOICE_SESSION_IDLE)
+            voice_chat.hold_mic(int(getattr(_cfg(), "VOICE_SESSION_IDLE", 120)) + 60)
             mic = voice_chat.get_mic()
             mic.owner = threading.get_ident()
             try:

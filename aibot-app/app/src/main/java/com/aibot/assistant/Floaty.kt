@@ -234,7 +234,8 @@ object Floaty {
             mic.text = if (on) "ไมค์เปิด" else "ไมค์ปิด"
             mic.background = Ui.round(if (on) Ui.OK_BG else 0x33F87171, Ui.dpf(c, 16f))
         }
-        paintMic(micOn(c))
+        paintMic(lastMic)                           // สถานะล่าสุดที่รู้ก่อน แล้วถาม Python เบื้องหลัง (ไม่ให้จอค้างตอนบอทยุ่ง)
+        worker.execute { val on = micOn(c); main.post { if (micBtn === mic) paintMic(on) } }
         mic.setOnClickListener {
             val want = !lastMic                     // สลับจากสถานะที่แสดงอยู่บนปุ่ม
             worker.execute {

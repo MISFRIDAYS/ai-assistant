@@ -106,6 +106,7 @@ class VisionActivity : Activity() {
     private var thread: HandlerThread? = null
     private var camHandler: Handler? = null
     private var device: CameraDevice? = null
+    @Volatile private var opening = false                       // กำลังเปิดกล้องอยู่ (กันเปิดซ้อน 2 รอบ)
     private var session: CameraCaptureSession? = null
     private var bufSize = Size(1280, 720)
     private var sensorDeg = 0
@@ -212,7 +213,7 @@ class VisionActivity : Activity() {
 
     @SuppressLint("MissingPermission")
     private fun start() {
-        if (device != null) return
+        if (device != null || opening) return
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
         if (Cam.busy) { error = "กล้องกำลังถูกใช้อยู่ ลองใหม่อีกครั้ง"; return }
         error = ""; readyAt = 0L
@@ -229,17 +230,24 @@ class VisionActivity : Activity() {
         thread = t
         val h = Handler(t.looper)
         camHandler = h
+        opening = true
         try {
             cm.openCamera(id, object : CameraDevice.StateCallback() {
-                override fun onOpened(d: CameraDevice) { device = d; preview(d, h) }
-                override fun onDisconnected(d: CameraDevice) { d.close(); if (device === d) device = null }
+                override fun onOpened(d: CameraDevice) {
+                    opening = false
+                    if (thread !== t) { d.close(); return }              // ปิดหน้าจอ/สลับกล้องไปแล้วระหว่างรอ
+                    device = d; preview(d, h)
+                }
+                override fun onDisconnected(d: CameraDevice) { opening = false; d.close(); if (device === d) device = null }
                 override fun onError(d: CameraDevice, e: Int) {
+                    opening = false
                     d.close(); if (device === d) device = null
                     error = "เปิดกล้องไม่ได้ (code $e — แอปอื่นอาจใช้กล้องอยู่)"
                     main.post { say(error) }
                 }
             }, h)
         } catch (e: Exception) {
+            opening = false
             error = "ใช้กล้องไม่ได้: ${e.message}"; say(error)
         }
     }
@@ -285,6 +293,7 @@ class VisionActivity : Activity() {
 
     private fun stop() {
         readyAt = 0L
+        opening = false
         try { session?.close() } catch (_: Exception) {}
         try { device?.close() } catch (_: Exception) {}
         session = null; device = null

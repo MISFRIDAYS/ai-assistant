@@ -126,118 +126,14 @@ class SoundBars(c: Context, private val mirror: Boolean = false) : View(c) {
     }
 }
 
-/** แผงผู้ช่วยลอยด้านล่างจอ (เหนือแอปอื่น) เวลาพูดสั่งงาน */
+/** สถานะผู้ช่วยเสียง → ในแอป: หัวหน้าแชท · นอกแอป: แถบ JARVIS เล็กๆ ข้างปุ่มลอย (แทนแผงใหญ่ด้านล่างจอเดิม) */
 object AssistantPanel {
     private val main = Handler(Looper.getMainLooper())
-    private var root: FrameLayout? = null
-    private var card: View? = null
-    private var dots: AssistantDots? = null
-    private var bigText: TextView? = null
-    private var hint: TextView? = null
-    private val hideTask = Runnable { hideNow() }
 
-    private fun ctx(): Context = Bridge.app
-
-    private fun ensure(): Boolean {
-        if (root != null) return true
-        if (!Overlay.allowed()) return false
-        val c = ctx()
-        val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val panel = LinearLayout(c).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            val r = Ui.dpf(c, 30f)
-            background = if (Theme.jarvis) Hud.panel(c, Ui.dpf(c, 10f)) else GradientDrawable().apply {
-                setColor(Ui.SURFACE); setStroke(Ui.dp(c, 1), Ui.GLOW); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            }
-            elevation = Ui.dpf(c, 16f)
-            setPadding(Ui.dp(c, 22), Ui.dp(c, 10), Ui.dp(c, 22), Ui.dp(c, 18))
-        }
-        // ขีดจับด้านบน
-        panel.addView(View(c).apply { background = Ui.round(Ui.P200, Ui.dpf(c, 3f)) },
-            LinearLayout.LayoutParams(Ui.dp(c, 44), Ui.dp(c, 5)).apply { bottomMargin = Ui.dp(c, 10) })
-        val head = Ui.row(c)
-        head.addView(if (Theme.jarvis) Ui.text(c, "◈ J.A.R.V.I.S", 13.5f, false, Hud.CYAN).apply {
-            typeface = Hud.MONO; letterSpacing = 0.18f; setShadowLayer(10f, 0f, 0f, Hud.CYAN)
-        } else Ui.text(c, "◈ J.A.R.V.I.S", 13.5f, true, Ui.P600), Ui.lp(0, weight = 1f))
-        head.addView(Ui.text(c, "✕", 18f, false, Ui.SUB).apply {
-            setPadding(Ui.dp(c, 12), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4))
-            setOnClickListener { stopVoice(); hideNow() }
-        })
-        panel.addView(head, Ui.lp())
-        bigText = Ui.text(c, "", 21f, false, Ui.TEXT).apply {
-            maxLines = 7; gravity = Gravity.START
-            setLineSpacing(0f, 1.15f)
-        }
-        panel.addView(bigText, Ui.lpm(c, t = 8))
-        hint = Ui.text(c, "", 13.5f, false, Ui.SUB)
-        panel.addView(hint, Ui.lpm(c, t = 4, b = 6))
-        // แถวล่าง: คีย์บอร์ด · จุดสี/ไมค์ · ปิด
-        val bottom = FrameLayout(c)
-        val kb = Ui.text(c, "", 22f).apply {
-            gravity = Gravity.CENTER; contentDescription = "เปิดแอปผู้ช่วย"
-            foreground = c.getDrawable(R.drawable.ic_e_keyboard)?.let { android.graphics.drawable.InsetDrawable(it, Ui.dp(c, 12)) }
-            background = Ui.ripple(Ui.oval(Ui.P100, Ui.P100))
-            setOnClickListener { openApp(); hideNow() }
-        }
-        bottom.addView(kb, FrameLayout.LayoutParams(Ui.dp(c, 48), Ui.dp(c, 48), Gravity.START or Gravity.CENTER_VERTICAL))
-        dots = (if (Theme.jarvis) ArcReactor(c) else AssistantDots(c)).apply {
-            isClickable = true
-            setOnClickListener { Fx.press(this); listenAgain() }
-        }
-        bottom.addView(dots, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(c, 72), Gravity.CENTER))
-        val micBtn = Ui.text(c, "", 22f).apply {
-            gravity = Gravity.CENTER; contentDescription = "พูดอีกครั้ง"
-            foreground = c.getDrawable(R.drawable.ic_ui_mic)?.let { android.graphics.drawable.InsetDrawable(it, Ui.dp(c, 12)) }
-            background = Ui.ripple(Ui.oval(Ui.P500, Ui.PINK), 0x55FFFFFF)
-            setOnClickListener { Fx.press(this); listenAgain() }
-        }
-        bottom.addView(micBtn, FrameLayout.LayoutParams(Ui.dp(c, 48), Ui.dp(c, 48), Gravity.END or Gravity.CENTER_VERTICAL))
-        panel.addView(bottom, Ui.lp())
-
-        val frame = FrameLayout(c)
-        val w = min(c.resources.displayMetrics.widthPixels, Ui.dp(c, 680))
-        frame.addView(panel, FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
-        frame.setOnTouchListener { _, e ->
-            if (e.action == MotionEvent.ACTION_OUTSIDE) { if (dots?.state != "listen" && dots?.state != "think") hideNow(); true } else false
-        }
-        // ปัดลงเพื่อปิด
-        var y0 = 0f
-        panel.setOnTouchListener { v, e ->
-            when (e.action) {
-                MotionEvent.ACTION_DOWN -> { y0 = e.rawY; true }
-                MotionEvent.ACTION_MOVE -> { val dy = e.rawY - y0; if (dy > 0) v.translationY = dy; true }
-                MotionEvent.ACTION_UP -> {
-                    if (e.rawY - y0 > Ui.dpf(c, 70f)) { stopVoice(); hideNow() }
-                    else v.animate().translationY(0f).setDuration(160).start()
-                    true
-                }
-                else -> false
-            }
-        }
-        val lp = WindowManager.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_DIM_BEHIND or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT)
-        lp.gravity = Gravity.BOTTOM
-        lp.dimAmount = 0.28f
-        return try {
-            wm.addView(frame, lp)
-            root = frame; card = panel
-            panel.translationY = Ui.dpf(c, 320f)
-            panel.animate().translationY(0f).setDuration(380).setInterpolator(OvershootInterpolator(0.9f)).start()
-            true
-        } catch (e: Exception) {
-            Bridge.log("assistant panel: $e"); false
-        }
-    }
-
-    /** สถานะจากผู้ช่วยเสียง: listen / heard / think / speak / done / idle / error */
+    /** สถานะจากผู้ช่วยเสียง: listen / heard / think / step / speak / done / idle / error */
     fun update(state: String, text: String) = main.post {
         if (MainActivity.visible) {                              // อยู่ในแอป → ใช้หัวแชทแทน
+            if (JarvisBar.showing()) JarvisBar.hideNow()         // แถบที่ค้างจากตอนอยู่แอปอื่น → เอาออก ไม่บังแอปเรา
             when (state) {
                 "listen" -> ChatLog.setMood("🎙️ กำลังฟัง…", "", true)
                 "heard" -> ChatLog.setMood("💬", text, true)
@@ -248,51 +144,15 @@ object AssistantPanel {
             }
             return@post
         }
-        // นอกแอป: แถบ JARVIS เล็กๆ ข้างปุ่มลอย (ไม่บังแอปที่ใช้อยู่) แทนแผงใหญ่ด้านล่าง
         JarvisBar.update(state, text)
-        return@post
     }
 
-    private fun openApp() {
-        val c = ctx()
-        c.startActivity(Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, "chat").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
+    fun showing(): Boolean = JarvisBar.showing()
 
-    private fun listenAgain() {
-        bigText?.text = ""
-        val c = ctx()
-        c.startActivity(Intent(c, ListenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
-    }
+    /** บอทจะกดหน้าจอ → แถบโปร่ง + แตะทะลุ ไม่บังช่องพิมพ์/ปุ่มส่งของแอปที่กำลังใช้ */
+    fun hideForAction() { JarvisBar.passThrough(4000) }
 
-    private fun stopVoice() {
-        try { Player.stop() } catch (_: Exception) {}
-    }
-
-    fun showing(): Boolean = root != null || JarvisBar.showing()
-
-    /** บอทจะกดหน้าจอ → เอาแผงออกทันที (ไม่รอแอนิเมชัน) ไม่ให้บังช่องพิมพ์/ปุ่มส่งของแอปที่กำลังใช้ */
-    fun hideForAction() {
-        JarvisBar.passThrough(4000)                  // แถบเล็ก: โปร่ง + แตะทะลุ ระหว่างบอทกดหน้าจอ
-        val r = root ?: return
-        root = null; card = null; dots = null
-        main.removeCallbacks(hideTask)
-        val wm = ctx().getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        try { wm.removeViewImmediate(r) } catch (_: Exception) {}
-    }
-
-    fun hideNow() {
-        JarvisBar.hideNow()
-        val r = root ?: return
-        root = null
-        main.removeCallbacks(hideTask)
-        val wm = ctx().getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val p = card
-        card = null; dots = null
-        if (p == null) { try { wm.removeView(r) } catch (_: Exception) {}; return }
-        p.animate().translationY(p.height.toFloat() + 40f).setDuration(240).withEndAction {
-            try { wm.removeView(r) } catch (_: Exception) {}
-        }.start()
-    }
+    fun hideNow() { JarvisBar.hideNow() }
 }
 
 /** หน้าโปร่งใส: เรียกผู้ช่วยฟังคำสั่งทันที (จาก Quick Settings / แจ้งเตือน / ปุ่มไมค์บนแผง) แล้วปิดตัวเอง */

@@ -126,8 +126,14 @@ def _show(title, content, ongoing=True):
     _submit(("show", title, content, ongoing))
 
 
+_SPEAK_EVERY = 0.25              # คำตอบที่สตรีมมาทีละคำ → อัปเดตแถบ JARVIS ไม่เกิน 4 ครั้ง/วิ (ไม่กระตุก)
+_speak = {"t": 0.0}
+
+
 def _app(state, text=""):
-    """แอป APK: แผงผู้ช่วยด้านล่างจอแบบ Google Assistant"""
+    """แอป APK: แถบ JARVIS ข้างปุ่มลอย / หัวแชทในแอป"""
+    if state != "speak":
+        _speak["t"] = 0.0
     try:
         import android_shim
         android_shim.bridge().assistant(state, str(text or "")[:600])
@@ -165,7 +171,12 @@ def speaking(text):
         return None
     if config.ANDROID_APP:
         _state["last"] = text
-        return _app("speak", text)
+        now = time.time()
+        if now - _speak["t"] < _SPEAK_EVERY:      # ข้อความล่าสุดเก็บไว้ใน _state → done() แสดงครบ
+            return None
+        _app("speak", text)
+        _speak["t"] = now
+        return True
     if text == _state["last"]:
         return
     _state["last"] = text
