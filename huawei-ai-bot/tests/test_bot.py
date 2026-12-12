@@ -1111,10 +1111,16 @@ class TestSendDM(unittest.TestCase):
             self.assertIn("ภรรยา(คนเจก)", prompt)
             self.assertNotIn("3.1ล้าน", prompt)
             share_tools._remember_chat_names(items)
-            self.assertIn("Heart", voice._vocab())
-            self.assertIn("ภรรยา(คนเจก)", voice._stt_prompt())
+            self.assertIn("Heart", skills.known_names())            # จำไว้เดาชื่อที่ถอดเพี้ยน
+            self.assertNotIn("ส่งแล้ว 2 ชม.", skills.known_names())  # สถานะ/เวลา ไม่ใช่ชื่อ
+            # แค่เห็นบนจอ (อาจเป็นข้อความโน้ต/สถานะ) → ยังไม่ใช้เป็นคำใบ้ถอดเสียง (Whisper ท่องคำใบ้ออกมาแทนคำพูดจริง)
+            self.assertNotIn("Heart", voice._stt_prompt())
             self.assertIn("จำแล้ว", skills.handle_text("จำชื่อ แฮท = Heart"))
             self.assertEqual(skills.get_pref("alias:*:" + share_tools._loose("แฮท")), "Heart")
+            self.assertIn("Heart", voice._vocab())                  # ผู้ใช้สอนชื่อแล้ว → ใช้ช่วยถอดเสียง
+            self.assertIn("Heart", voice._stt_prompt())
+            skills.add_names(["ภรรยา(คนเจก)"])                      # เคยส่งข้อความหาสำเร็จ = ชื่อยืนยันแล้ว
+            self.assertIn("ภรรยา(คนเจก)", voice._stt_prompt())
 
     def test_instagram_spellings(self):
         import quick, share_tools

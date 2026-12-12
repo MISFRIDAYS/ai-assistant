@@ -100,14 +100,29 @@ def set_pref(k, v):
         _save(d)
 
 
+# ข้อความบนหน้ารายการแชทที่ไม่ใช่ชื่อคน (โน้ต/สถานะ/เวลา) — เคยถูกจำเป็นชื่อ แล้วกลายเป็นคำใบ้ให้ระบบถอดเสียง
+# Whisper เลยท่องออกมาแทนคำพูดจริง ("โน้ตของคุณ, แค่สงสัย, โน้ตของคุณ…")
+_UI_TEXT = re.compile(r"โน้ต|\bnotes?\b|เพิ่งส่ง|ส่งแล้ว|ดูแล้ว|อ่านแล้ว|ใช้งาน|\bactive\b|แสดงความรู้สึก|\breacted\b|"
+                      r"ถูกใจ|\bliked?\b|ผู้ใช้\s*\d+\s*คน|ส่งโพสต์|ส่งคลิป|ส่งรูป|ส่งสติ|\bsent\b|ต่อข้อความ|ข้อความ|"
+                      r"ตอบกลับ|\brepl(?:y|ied)\b|คำขอ|\brequests?\b|ค้นหา|\bsearch\b|meta ai|ของคุณ|\byour\b|"
+                      r"ชั่วโมง|นาที|วินาที|ชม\.|เมื่อวาน|ที่แล้ว|\bago\b|^\d+\s*(?:วัน|สัปดาห์|[wdhm])$|"
+                      r"กำลังพิมพ์|\btyping\b|ออนไลน์|\bonline\b|แตะเพื่อ|\btap\b|ดูทั้งหมด|\bsee all\b", re.I)
+
+
+def looks_like_name(n):
+    """ข้อความนี้น่าจะเป็นชื่อคน/ห้องแชทไหม (ไม่ใช่ปุ่ม/สถานะ/เวลา/โน้ต)"""
+    n = (n or "").strip()
+    return 1 < len(n) <= 30 and not _UI_TEXT.search(n) and not re.fullmatch(r"[\d\W_]+", n)
+
+
 def add_names(names, key="contacts", limit=40):
     """จำชื่อคน/ห้องแชทที่เคยเห็น → ใช้ช่วยระบบถอดเสียงสะกดชื่อให้ถูก และช่วยเดาชื่อที่เพี้ยน"""
-    names = [n.strip() for n in names if n and 1 < len(n.strip()) <= 30]
+    names = [n.strip() for n in names if looks_like_name(n)]
     if not names:
         return
     with _lock:
         d = _load()
-        cur = d.setdefault("prefs", {}).get(key) or []
+        cur = [n for n in (d.setdefault("prefs", {}).get(key) or []) if looks_like_name(n)]   # ล้างของเก่าที่ปนมา
         for n in names:
             if n in cur:
                 cur.remove(n)
@@ -117,21 +132,33 @@ def add_names(names, key="contacts", limit=40):
 
 
 def known_names():
+    """ชื่อทั้งหมดที่เคยเห็น (ไว้เดาชื่อที่ถอดเสียงเพี้ยน)"""
     p = _load().get("prefs", {})
     out = []
     for k in ("contacts", "inbox_names"):
         for n in p.get(k) or []:
-            if n not in out:
+            if n not in out and looks_like_name(n):
                 out.append(n)
     for k, v in p.items():
-        if k.startswith("alias:") and isinstance(v, str) and v not in out:
+        if k.startswith("alias:") and isinstance(v, str) and v not in out and looks_like_name(v):
+            out.append(v)
+    return out
+
+
+def stt_names():
+    """ชื่อที่ยืนยันแล้ว (เคยส่งข้อความหาสำเร็จ/ผู้ใช้สอนชื่อเล่น) — ใช้เป็นคำใบ้ให้ระบบถอดเสียง
+    ไม่ใช้ชื่อที่แค่เห็นบนจอ (อาจเป็นข้อความโน้ต/สถานะ → ระบบถอดเสียงท่องออกมาแทนคำพูดจริง)"""
+    p = _load().get("prefs", {})
+    out = [n for n in (p.get("contacts") or []) if looks_like_name(n)]
+    for k, v in p.items():
+        if k.startswith("alias:") and isinstance(v, str) and v not in out and looks_like_name(v):
             out.append(v)
     return out
 
 
 def vocab(max_chars=300):
-    """คำเฉพาะสำหรับระบบถอดเสียง: ชื่อคนที่เคยแชท"""
-    s = ", ".join(known_names())
+    """คำเฉพาะสำหรับระบบถอดเสียง: ชื่อคนที่เคยแชท (ยืนยันแล้ว)"""
+    s = ", ".join(stt_names())
     return s[:max_chars]
 
 

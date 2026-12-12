@@ -799,6 +799,12 @@ def find_wake(text):
             for i in range(0, max(1, len(head) - L + 1)):
                 if difflib.SequenceMatcher(None, head[i:i + L], wn).ratio() >= 0.78 and _wake_at(n, i, L):
                     return True, _rest_after(text, i + L)
+    # "จาร์วิส" ถอดเพี้ยน (เทศวิส, เจวิส, จ๊าวิส, แจ็ดวิส) — คำสั้นเกินกว่าจะเทียบแบบคล้ายด้านบน
+    for m in _JARVIS_LIKE.finditer(n[:18]):
+        if any(x in n[max(0, m.start() - 1):m.end() + 2] for x in _NOT_JARVIS):
+            continue
+        if _wake_at(n, m.start(), m.end() - m.start()):
+            return True, _rest_after(text, m.end())
     # เสียงเรียกที่ถอดเพี้ยนบ่อย: "เฮ้ย พุชไว", "เฮ้ บุชไว้", "เฮ้ย บูชัย" → ดูโครงพยัญชนะ ผ-ช-ว/ย หลังคำทัก
     m = _CALL.match(text.strip())
     if m and _WAKE_SKEL.match(_skeleton(m.group("w"))):
@@ -809,6 +815,9 @@ def find_wake(text):
 _CALL = re.compile(r"^\s*(?:เฮ้ย|เฮ้|เฮ|เห้ย|เห้|เฮย|โอเค|โอเคร|ok|หวัดดี|สวัสดี|ดีจ้า|นี่)\s*(?P<w>[ก-๙A-Za-z]{2,8})")
 # ต้องมี ว ตาม หรือเป็น "บูชัย" ที่ถอดเพี้ยนบ่อย ("พุชไว" "บุชเว้" ผ่าน · "พี่จ๋า" "พี่ชาย" ไม่ผ่าน)
 _WAKE_SKEL = re.compile(r"^(?:[ผพบปฟ][ชซฉจ]ว|บชย)")
+# เสียง จ/ช/ท/ด (+ สระ/ตัวสะกดไม่เกิน 3 ตัว) + "วิส/วิด/วิช/วิซ" ที่ไม่มีสระต่อท้าย ("วิดีโอ" "วิตามิน" ไม่นับ)
+_JARVIS_LIKE = re.compile(r"[เแ]?[จชซฌทตดถธศษส](?:(?!วิ)[ก-๙]){0,3}?วิ[สดชซตศษ](?![ะาำิีึืุู็่้๊๋์ัต])")
+_NOT_JARVIS = ("เซอร์วิส", "เซอวิส", "เซิร์ฟวิส", "ดาวิด", "เดวิด", "ทวิต", "ทวิช", "สวิต", "สวิส")
 
 
 def _skeleton(word):
@@ -841,9 +850,21 @@ def mic_block_reason(mic):
 def mic_watchdog(ctx):
     """แจ้งเตือนเมื่อ Android ปิดไมค์ (แอป: บอกสาเหตุจริง — ระบบพักไมค์ / แอปอื่นใช้อยู่)"""
     warned = False
+    errs = 0
     while True:
         time.sleep(5)
-        warned = mic_watch_once(ctx, warned)
+        try:                                       # ล้มรอบเดียวต้องไม่ทำให้ตัวเฝ้าไมค์ตายเงียบ
+            warned = mic_watch_once(ctx, warned)
+            errs = 0
+        except Exception as e:  # noqa: BLE001
+            errs += 1
+            if errs == 1:
+                log("mic watchdog:", repr(e)[:160])
+                try:
+                    import self_heal
+                    self_heal.note(e)
+                except Exception:  # noqa: BLE001
+                    pass
 
 
 def mic_watch_once(ctx, warned):
@@ -875,7 +896,7 @@ def mic_watch_once(ctx, warned):
         if not config.ANDROID_APP and not getattr(config, "DESKTOP", False):
             os.system("termux-notification --id aimic -t '🎙️ ผู้ช่วยฟังไม่ได้ตอนนี้' "
                       "-c 'เปิด Termux ค้างไว้ (หรือหน้าต่างลอย) เพื่อสั่งด้วยเสียง' >/dev/null 2>&1")
-        if config.VOICE_TO_TELEGRAM and ctx.tg and ctx.chat_id:
+        if config.VOICE_TO_TELEGRAM and getattr(ctx, "tg", None) and getattr(ctx, "chat_id", None):
             try:
                 ctx.tg.send_message(ctx.chat_id, msg)
             except Exception:  # noqa: BLE001
@@ -993,6 +1014,9 @@ def _offline_gate():
     return True
 
 
+WAKE_HEAD_BYTES = int(3.5 * 32000)        # ช่วงต้น 3.5 วิ (คำปลุกต้องอยู่ต้นประโยค)
+
+
 def wake_loop(ctx):
     global MIC
     log("👂 รอคำปลุก:", ", ".join(config.WAKE_WORDS))
@@ -1039,6 +1063,11 @@ def wake_loop(ctx):
                                       wait_timeout=1.5)          # คืนทุก 1.5 วิ ถ้าเงียบ (เช็คงานอื่น/การสอนเสียง)
             if not pcm or len(pcm) / 32000 > (12 if always_listen() else 7.5):   # ยาวเกิน = ทีวี/คนคุยกัน
                 continue
+            capped = not always_listen() and bool(getattr(get_mic(), "capped", False))
+            if capped:
+                # เสียงดังต่อเนื่องจนชนเพดาน (ทีวี/พัดลม/คนคุยกัน หรือพูดยาวรวดเดียว) → ถอดแค่ช่วงต้นหาคำปลุก
+                # (ทั้งก้อนเป็นเสียงรบกวน ระบบถอดเสียงชอบแต่งคำวนๆ ขึ้นมาเอง) เจอคำปลุกแล้วค่อยฟังคำสั่งใหม่
+                pcm = pcm[:WAKE_HEAD_BYTES]
             if not audio_stream.is_speechy(pcm, getattr(get_mic(), "noise", 0.0),
                                            config.VOICE_MIN_SPEECH * (1.15 if always_listen() else 1.0)):
                 if time.time() - _gate_log[0] > 20:          # บอกใน log ว่าทำไมไม่ตอบ (เสียงเบา/สั้นเกิน)
@@ -1075,6 +1104,8 @@ def wake_loop(ctx):
                 else:
                     continue
             hit, rest = find_wake(text)
+            if capped:
+                rest = ""                             # คำสั่งท้ายถูกตัด → ไม่ทำคำสั่งครึ่งๆ กลางๆ ฟังคำสั่งใหม่
             if not is_owner and not hit:
                 continue                              # เสียงไม่ใช่เจ้าของ และไม่ได้เรียกผู้ช่วย → ไม่สนใจ
             if always and not hit:

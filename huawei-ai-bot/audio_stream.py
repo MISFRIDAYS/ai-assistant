@@ -224,6 +224,7 @@ class MicStream:
             raise RuntimeError(f"ไมค์หยุดส่งเสียง: {self.dead}")
         return item
 
+    capped = False          # ประโยคล่าสุดชนเพดานความยาว (เสียงดังต่อเนื่อง ไม่มีช่วงเงียบ = ทีวี/พัดลม/คนคุยกัน)
     hear_through = False    # True = รับเสียงช่วงลำโพงพูดด้วย (ฟังว่าผู้ใช้พูดแทรกอะไร ตอนลดเสียงบอทลง)
 
     def _frame(self, timeout=1.0):
@@ -387,6 +388,7 @@ class MicStream:
                 if upeak > 0:                                # จำความดังเสียงพูดล่าสุด (ไว้จำกัดเพดานเสียงพื้นหลัง)
                     old = getattr(self, "speech_peak", 0.0)
                     self.speech_peak = upeak if not old else old * 0.6 + upeak * 0.4
+                self.capped = silence < end_frames             # ชนเพดานความยาว (ไม่ได้หยุดพูดเอง)
                 return b"".join(voiced)
 
 
@@ -527,6 +529,7 @@ class AndroidMic(MicStream):
             raise RuntimeError("แอปยังไม่ได้รับสิทธิ์ไมค์ (เปิดแอป → 🔐 สิทธิ์)")
         try:
             self.b.micSetClean(bool(getattr(config, "MIC_CLEAN", False)))
+            self.b.micSetAgc(bool(getattr(config, "MIC_AGC", False)))
         except Exception:  # noqa: BLE001
             pass
         if not self.b.micStart():
@@ -556,7 +559,8 @@ class AndroidMic(MicStream):
             def mark(k):
                 return "✓" if info.get(k) else "✗"
             print(f"🎙️ ไมค์: {'ตัดเสียงรบกวน' if info.get('clean') else 'แบบดิบ'} ({info.get('source', '?')}) · "
-                  f"ลดเสียงรบกวน {mark('ns')} · ปรับดังอัตโนมัติ {mark('agc')} · ตัดเสียงสะท้อน {mark('aec')}",
+                  f"ลดเสียงรบกวน {mark('ns')} · ปรับดังอัตโนมัติ "
+                  f"{mark('agc') if info.get('agc_on') or info.get('agc') else '✗ (ปิด)'} · ตัดเสียงสะท้อน {mark('aec')}",
                   flush=True)
         return info
 

@@ -1015,6 +1015,7 @@ object Bridge {
     @JvmStatic fun micFlush() = Mic.flush()
     @JvmStatic fun micError(): String = Mic.lastError
     @JvmStatic fun micSetClean(on: Boolean) { Mic.clean = on }
+    @JvmStatic fun micSetAgc(on: Boolean) { Mic.agc = on }
     @JvmStatic fun micInfo(): String = Mic.info(app)
     @JvmStatic fun playVolume(v: Float) = Player.volume(v)
     @JvmStatic fun micAllowed(): Boolean = has(Manifest.permission.RECORD_AUDIO)

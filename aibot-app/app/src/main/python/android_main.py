@@ -171,7 +171,27 @@ def setup():
     except Exception:  # noqa: BLE001
         pass
     os.chdir(BOT)
+    threading.excepthook = _thread_crash
     _ready[0] = True
+
+
+def _thread_crash(args):
+    """ระบบย่อย (thread) ล้ม → เขียน traceback เต็ม + สรุปบรรทัดเดียว (ดูง่ายแม้ log ถูกตัด) + เก็บเข้า 🐞 บัคล่าสุด"""
+    if args.exc_type is SystemExit:
+        return
+    import re
+    name = getattr(args.thread, "name", "?")
+    tb = "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))
+    print(f"Exception in thread {name}:\n{tb}", file=sys.stderr, flush=True)
+    where = re.findall(r'File "([^"]+)", line (\d+), in (\S+)', tb)
+    at = f" @ {os.path.basename(where[-1][0])}:{where[-1][1]} {where[-1][2]}" if where else ""
+    last = tb.strip().splitlines()[-1] if tb.strip() else str(args.exc_type)
+    log(f"🧵 ระบบย่อย '{name}' ล้ม: {last[:160]}{at}")
+    try:
+        import self_heal
+        self_heal.record(tb)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _cfg():

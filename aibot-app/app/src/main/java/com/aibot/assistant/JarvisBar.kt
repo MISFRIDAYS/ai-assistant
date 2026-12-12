@@ -105,9 +105,12 @@ object JarvisBar {
         val ax = a?.first ?: (sw - size - Ui.dp(c, 8))
         val ay = a?.second ?: (sh / 3)
         val gap = Ui.dp(c, 8)
+        val m = Ui.dp(c, 8)
         val right = ax + size / 2 > sw / 2
-        p.width = if (r.measuredWidth > maxW) maxW else -2
-        p.x = if (right) (ax - gap - bw).coerceAtLeast(Ui.dp(c, 8)) else (ax + size + gap).coerceAtMost(sw - bw - Ui.dp(c, 8))
+        // กว้างตามที่วัดได้จริงเสมอ (เดิมให้หน้าต่างกว้างตามเนื้อหา -2 → ระบบวัดใหม่กว้างกว่านี้ แถบล้นขอบจอ/ทับปุ่มลอย)
+        p.width = bw
+        val want = if (right) ax - gap - bw else ax + size + gap
+        p.x = want.coerceIn(m, maxOf(m, sw - bw - m))
         p.y = (ay + size / 2 - bh / 2).coerceIn(Ui.dp(c, 40), maxOf(Ui.dp(c, 40), sh - bh - Ui.dp(c, 64)))
         try { wm?.updateViewLayout(r, p) } catch (_: Exception) {}
     }

@@ -1323,13 +1323,14 @@ def _vocab():
     return ", ".join(x for x in (config.STT_VOCAB, names) if x)
 
 
-def _stt_prompt(max_chars=60):
-    """คำใบ้ให้ Whisper: คำปลุก + ชื่อคนที่คุยล่าสุด (ทั้งชื่อ ไม่ตัดกลางชื่อ · สั้น — ชื่อเยอะเกิน Whisper ชอบท่องออกมาเอง)"""
+def _stt_prompt(max_chars=30):
+    """คำใบ้ให้ Whisper: คำปลุก + ชื่อคนที่เคยส่งข้อความหา (ทั้งชื่อ ไม่ตัดกลางชื่อ · สั้น — ยาวเกิน Whisper ชอบท่องออกมาเอง)
+    ไม่ใส่ข้อความที่แค่เห็นบนจอ (เคยทำให้ถอดเป็น "โน้ตของคุณ, แค่สงสัย…" วนซ้ำ)"""
     names = []
     try:
         import skills
         used = 0
-        for nm in skills.known_names():
+        for nm in skills.stt_names():
             nm = (nm or "").strip()
             if not nm or nm in names:
                 continue

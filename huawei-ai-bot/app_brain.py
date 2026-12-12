@@ -92,6 +92,31 @@ def sync():
 
 # ================================================================ ให้ AI อธิบายแอป
 
+class BadAnswer(ValueError):
+    """AI ตอบมาแต่อ่านเป็นรายการแอปไม่ได้ (ไม่ใช่เน็ต/AI ล่ม)"""
+
+
+def _parse(text):
+    """อ่านคำตอบ AI แบบทนทาน: JSON ทั้งก้อนได้ก็ใช้ · ขาดท้าย/มีขยะปน → ดึงทีละ {...} ที่สมบูรณ์"""
+    m = re.search(r"\[.*\]", text or "", re.S)
+    if m:
+        try:
+            r = json.loads(m.group(0))
+            if isinstance(r, list):
+                return [x for x in r if isinstance(x, dict)]
+        except ValueError:
+            pass
+    out = []
+    for m in re.finditer(r"\{[^{}]*\}", text or "", re.S):
+        try:
+            o = json.loads(m.group(0))
+        except ValueError:
+            continue
+        if isinstance(o, dict) and o.get("pkg"):
+            out.append(o)
+    return out
+
+
 def _ask_ai(batch):
     import agent
     lines = "\n".join(f"- {p} | {apps()[p]['label']} | {CAT_TH.get(apps()[p].get('cat'), '')}" for p in batch)
@@ -104,28 +129,75 @@ def _ask_ai(batch):
     resp, _who = agent.call_llm([{"role": "user", "content": [{"type": "text", "text": prompt}]}], [],
                                 system="คุณคือผู้เชี่ยวชาญแอปมือถือ ตอบเป็น JSON ที่ถูกต้องเท่านั้น")
     text = agent._collect_text(resp.get("content", []))
-    m = re.search(r"\[.*\]", text, re.S)
-    return json.loads(m.group(0)) if m else []
+    res = _parse(text)
+    if not res:
+        raise BadAnswer(f"AI ตอบไม่ใช่รายการแอป: {' '.join((text or '(ว่าง)').split())[:80]}")
+    return res
+
+
+# ล้มติดกัน → พักนานขึ้นเรื่อยๆ (2 → 4 → 8 นาที … สูงสุด 6 ชม.) และไม่เขียน log ซ้ำทุกรอบ
+_fail = {"n": 0, "until": 0.0, "logged": 0.0, "tries": {}}
+FAIL_LOG_EVERY = 3600
+MAX_TRIES = 3              # แอปที่ AI อธิบายไม่ได้ครบกี่รอบ → จำไว้แบบไม่แน่ใจ ไม่วนถามซ้ำ
+
+
+def backoff():
+    """วินาทีที่ต้องพักก่อนลองศึกษาใหม่ (0 = ไม่ได้ล้ม)"""
+    return 0 if not _fail["n"] else min(6 * 3600, 120 * 2 ** _fail["n"])
+
+
+def _note_fail(e):
+    _fail["n"] += 1
+    _fail["until"] = time.time() + backoff()
+    if _fail["n"] == 1 or time.time() - _fail["logged"] >= FAIL_LOG_EVERY:
+        _fail["logged"] = time.time()
+        print(f"[app_brain] ศึกษาแอปไม่สำเร็จ: {str(e)[:120]} — พัก {backoff() // 60} นาทีแล้วลองใหม่ "
+              f"(ล้มติดกัน {_fail['n']} ครั้ง)", flush=True)
+
+
+def _give_up(p):
+    """AI อธิบายแอปนี้ไม่ได้หลายรอบ → จำไว้แบบไม่แน่ใจ (ชื่อจากเครื่อง) ไม่ถามซ้ำทุก 2 นาที"""
+    e = load()["apps"].get(p)
+    if e is not None and not e.get("studied"):
+        e["sure"] = False
+        e["studied"] = time.time()
 
 
 def study(pkgs=None, limit=None, batch=15):
-    """ให้ AI อธิบายแอปที่ยังไม่รู้จัก → จำนวนแอปที่เรียนรู้แล้ว"""
+    """ให้ AI อธิบายแอปที่ยังไม่รู้จัก → จำนวนแอปที่เรียนรู้แล้ว
+    ชุดไหนพัง (AI ตอบ JSON ไม่ครบ) → ย่อชุด 15 → 5 → 1 · เน็ต/AI ล่ม → หยุดรอบนี้แล้วพักนานขึ้น"""
     db = load()
     todo = [p for p in (pkgs or list(db["apps"])) if p in db["apps"] and not db["apps"][p].get("studied")]
     if limit:
         todo = todo[:limit]
-    done = 0
-    for i in range(0, len(todo), batch):
-        chunk = todo[i:i + batch]
+    done, i, size = 0, 0, max(1, batch)
+    tries = _fail["tries"]
+    while i < len(todo):
+        chunk = todo[i:i + size]
         try:
             res = _ask_ai(chunk)
-        except Exception as e:  # noqa: BLE001
-            print(f"[app_brain] ศึกษาแอปไม่สำเร็จ: {str(e)[:120]}", flush=True)
+        except BadAnswer as e:
+            if size > 1:
+                size = 5 if size > 5 else 1             # ชุดเล็กลง คำตอบสั้นลง พังยากขึ้น
+                continue
+            tries[chunk[0]] = tries.get(chunk[0], 0) + 1
+            if tries[chunk[0]] >= MAX_TRIES:
+                with _lock:
+                    _give_up(chunk[0])
+                save()
+            else:
+                _note_fail(e)
+            i += 1
+            continue
+        except Exception as e:  # noqa: BLE001 — เน็ต/AI ล่ม/โควตาหมด
+            _note_fail(e)
             break
+        _fail["n"] = 0
+        got = set()
         with _lock:
-            for r in res if isinstance(res, list) else []:
+            for r in res:
                 p = r.get("pkg")
-                if p not in db["apps"]:
+                if p not in db["apps"] or p not in chunk:
                     continue
                 e = db["apps"][p]
                 e["names"] = [str(x).strip() for x in (r.get("names") or []) if str(x).strip()][:6]
@@ -133,8 +205,15 @@ def study(pkgs=None, limit=None, batch=15):
                 e["how"] = str(r.get("how") or "")[:300]
                 e["sure"] = bool(r.get("sure", True))
                 e["studied"] = time.time()
+                got.add(p)
                 done += 1
+            for p in chunk:                              # AI ข้ามแอปนี้ไป → นับรอบ ครบแล้วเลิกถาม
+                if p not in got:
+                    tries[p] = tries.get(p, 0) + 1
+                    if tries[p] >= MAX_TRIES:
+                        _give_up(p)
         save()
+        i += len(chunk)
         time.sleep(2)
     return done
 
@@ -204,7 +283,9 @@ def _loop(notify):
     while True:
         try:
             import perf
-            if not config.paused() and perf.idle(180):      # ผู้ใช้กำลังสั่งงาน → รอก่อน ไม่แย่ง AI/เน็ต
+            if time.time() < _fail["until"]:
+                pass                                        # เพิ่งล้ม → พักก่อน (ไม่ถาม AI ซ้ำทุก 2 นาที)
+            elif not config.paused() and perf.idle(180):      # ผู้ใช้กำลังสั่งงาน → รอก่อน ไม่แย่ง AI/เน็ต
                 new, gone = sync()
                 first_pending = [p for p, e in apps().items() if not e.get("studied")]
                 if new:
@@ -223,7 +304,8 @@ def _loop(notify):
                     print(f"[app_brain] แอปถูกลบ: {gone}", flush=True)
         except Exception as e:  # noqa: BLE001
             print(f"[app_brain] {e}", flush=True)
-        time.sleep(600 if not [p for p, e in apps().items() if not e.get("studied")] else 120)
+        wait = 600 if not [p for p, e in apps().items() if not e.get("studied")] else 120
+        time.sleep(max(wait, min(backoff(), max(0.0, _fail["until"] - time.time()))))
 
 
 def start(notify):

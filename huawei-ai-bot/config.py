@@ -298,6 +298,7 @@ VOICE_MIN_SPEECH = float(os.environ.get("VOICE_MIN_SPEECH", "0.4"))   # ต้�
 VAD_END_SILENCE = float(os.environ.get("VAD_END_SILENCE", "0.9"))  # เงียบกี่วินาทีถือว่าพูดจบ
 # แอป: ไมค์ใช้ตัวกรองของเครื่อง (ลดเสียงรบกวน + ปรับดังอัตโนมัติ + ตัดเสียงสะท้อน) → ฟังชัดขึ้น + พูดแทรกได้
 MIC_CLEAN = ANDROID_APP and _bool("MIC_CLEAN", "1")
+MIC_AGC = _bool("MIC_AGC", "0")      # ปรับดังอัตโนมัติของเครื่อง: ปิด (ขยายเสียงพื้นหลังตอนเงียบ → ถอดเสียงแต่งคำเอง)
 BARGE_IN = _bool("BARGE_IN", "1" if MIC_CLEAN else "0")            # พูดแทรกตอน AI กำลังพูดได้
 BARGE_IN_FACTOR = float(os.environ.get("BARGE_IN_FACTOR", "2.0"))  # ต้องดังกว่าเสียงลำโพงที่ไมค์ได้ยินกี่เท่า
 BARGE_IN_MS = int(os.environ.get("BARGE_IN_MS", "250"))            # ต้องพูดต่อเนื่องนานกี่ ms ถึงนับว่าพูดแทรก

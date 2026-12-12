@@ -26,6 +26,9 @@ object Mic {
     /** โหมดตัดเสียงรบกวน: ใช้ตัวกรองเสียงของเครื่อง (ลดเสียงรบกวน + ปรับดังอัตโนมัติ + ตัดเสียงสะท้อน)
      *  ไมค์ MatePad เบามาก → เดิมต้องขยายในซอฟต์แวร์ (ขยายเสียงรบกวนไปด้วย) · ตัดเสียงสะท้อน = พูดแทรกได้ */
     @Volatile var clean = true
+    /** ปรับดังอัตโนมัติ (AGC): ปิดเป็นค่าเริ่มต้น — ตอนเงียบมันขยายเสียงพื้นหลังขึ้นมาจนตัวจับเสียงพูดนึกว่ามีคนพูด
+     *  (ประโยคยาวชนเพดาน → ระบบถอดเสียงแต่งคำขึ้นมาเอง) · แหล่งเสียงสนทนาบางเครื่องเปิด AGC เองอยู่แล้ว → สั่งปิด */
+    @Volatile var agc = false
     private val effects = ArrayList<android.media.audiofx.AudioEffect>()
     @Volatile private var source = ""
     @Volatile private var fx = mapOf<String, Boolean>()
@@ -33,16 +36,16 @@ object Mic {
     /** ผูกตัวกรองที่เครื่องมี (ไม่มี = ข้าม) */
     private fun attachEffects(r: AudioRecord) {
         val on = HashMap<String, Boolean>()
-        fun add(name: String, ok: Boolean, make: () -> android.media.audiofx.AudioEffect?) {
+        fun add(name: String, ok: Boolean, want: Boolean = true, make: () -> android.media.audiofx.AudioEffect?) {
             on[name] = false
             if (!ok) return
             try {
-                make()?.let { e -> e.enabled = true; effects.add(e); on[name] = e.enabled }
+                make()?.let { e -> e.enabled = want; effects.add(e); on[name] = e.enabled }
             } catch (_: Throwable) {}
         }
         val sid = r.audioSessionId
         add("ns", android.media.audiofx.NoiseSuppressor.isAvailable()) { android.media.audiofx.NoiseSuppressor.create(sid) }
-        add("agc", android.media.audiofx.AutomaticGainControl.isAvailable()) { android.media.audiofx.AutomaticGainControl.create(sid) }
+        add("agc", android.media.audiofx.AutomaticGainControl.isAvailable(), agc) { android.media.audiofx.AutomaticGainControl.create(sid) }
         add("aec", android.media.audiofx.AcousticEchoCanceler.isAvailable()) { android.media.audiofx.AcousticEchoCanceler.create(sid) }
         fx = on
     }
@@ -64,7 +67,7 @@ object Mic {
             val mine = r?.audioSessionId ?: -1
             others = am.activeRecordingConfigurations.count { it.clientAudioSessionId != mine }
         } catch (_: Throwable) {}
-        return org.json.JSONObject().put("source", source).put("clean", clean)
+        return org.json.JSONObject().put("source", source).put("clean", clean).put("agc_on", agc)
             .put("ns", fx["ns"] == true).put("agc", fx["agc"] == true).put("aec", fx["aec"] == true)
             .put("running", running).put("silenced", silenced).put("others", others).toString()
     }

@@ -57,12 +57,12 @@ class TestEchoDetection(unittest.TestCase):
         import voice
         import skills
         names = ["ภรรยา(คนเจก)", "Wanchaporn Panprasit", "เกตุ", "แม่", "x" * 70]
-        with mock.patch.object(skills, "known_names", return_value=names):
+        with mock.patch.object(skills, "stt_names", return_value=names):
             p = voice._stt_prompt()
         self.assertTrue(p.startswith(config.STT_PROMPT + ", "))
         for part in p.split(", ")[1:]:
             self.assertIn(part, names)                     # ไม่ตัดกลางชื่อ
-        self.assertLessEqual(len(p), len(config.STT_PROMPT) + 2 + 60)
+        self.assertLessEqual(len(p), len(config.STT_PROMPT) + 2 + 30)   # สั้น — ยาวเกิน Whisper ท่องออกมาเอง
 
     def test_message_echo(self):
         import voice

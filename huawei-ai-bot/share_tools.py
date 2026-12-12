@@ -882,6 +882,8 @@ def type_here(text, ctx=None, send=False):
     fg = phone_tools._fg() or ""
     key = next((k for k, v in APP_PKG.items() if v == fg), fg)
     ok, info = _send_in_chat(key, text, ctx)
+    if not ok and info.startswith(UNSURE):
+        return f"⚠️ กดส่งแล้ว แต่{info} — อย่าส่งซ้ำ ให้ผู้ใช้เปิดแชทเช็คเอง"
     return "พิมพ์และกดส่งแล้ว ✅" if ok else f"ERROR: พิมพ์แล้วแต่กดส่งไม่สำเร็จ ({info})"
 
 
@@ -911,6 +913,8 @@ def send_here(text, ctx=None):
     if getattr(ctx, "hold", False):
         return "พิมพ์ไว้ในห้องแชทที่เปิดอยู่แล้ว ยังไม่ได้กดส่ง"
     ok, info = _send_in_chat(key, text, ctx)
+    if not ok and info.startswith(UNSURE):
+        return f"⚠️ กดส่งแล้ว แต่{info} — อย่าส่งซ้ำ ให้ผู้ใช้เปิดแชทเช็คเอง"
     return "ส่งในห้องแชทที่เปิดอยู่แล้ว ✅" if ok else f"ERROR: พิมพ์แล้วแต่กดส่งไม่สำเร็จ ({info})"
 
 
@@ -1068,7 +1072,7 @@ def _send_dm(a, ctx):
         return f"ERROR: {res[6:].strip()} — ยังไม่ได้ส่ง ({' → '.join(steps)})"
     if not a.get("send", True) or getattr(ctx, "hold", False):
         return f"พิมพ์ข้อความไว้ในห้องแชทของ {to} แล้ว ยังไม่ได้กดส่ง ({' → '.join(steps)})"
-    ok, info = _send_in_chat(key, text, ctx)
+    ok, info = _send_in_chat(key, text, ctx, to=(hit.get("text") or hit.get("desc") or to) if hit else to)
     steps.append(info)
     if ok:
         try:
@@ -1086,6 +1090,9 @@ def _send_dm(a, ctx):
         except Exception:  # noqa: BLE001
             pass
         return f"ส่งข้อความหา {to} ใน {app} แล้ว ✅ ({' → '.join(steps)})"
+    if info.startswith(UNSURE):                     # อาจส่งไปแล้ว → ห้ามให้ AI สั่งส่งซ้ำ
+        return (f"⚠️ กดส่งข้อความหา {to} ใน {app} แล้ว แต่{info} — อย่าส่งซ้ำ ให้ผู้ใช้เปิดแชทเช็คเอง "
+                f"({' → '.join(steps)})")
     return f"ERROR: พิมพ์แล้วแต่กดส่งไม่สำเร็จ ({info}) — ข้อความค้างอยู่ในช่องพิมพ์ ({' → '.join(steps)})"
 
 
@@ -1112,22 +1119,67 @@ def _send_candidates(items, comp):
     return named + right[:1]
 
 
-def _verify_sent(msg):
-    """ส่งจริงไหม: ช่องพิมพ์ต้องว่าง (ข้อความหายไปจากช่อง) และยังอยู่ในห้องแชท"""
-    try:
-        items = _items()
-    except RuntimeError:
-        return False, "อ่านจอไม่ได้"
-    comp = _composer(items)
-    if not comp:
-        return False, "left"
-    if msg.strip()[:10] and msg.strip()[:10] in comp["text"]:
-        return False, "still"
-    return True, "ok"
+_JUST_SENT = re.compile(r"เพิ่งส่ง|just now", re.I)
+UNSURE = "ไม่แน่ใจว่าส่งถึงหรือยัง"
 
 
-def _send_in_chat(app, msg, ctx):
-    """กดส่งในห้องแชท + ตรวจว่าส่งจริง | จำปุ่มที่ใช้ได้ไว้ใช้ครั้งหน้า (สกิล)"""
+def _bubbles(items, msg):
+    """ข้อความนี้ขึ้นบนจอกี่ที่ (ไม่นับช่องพิมพ์) — ส่งสำเร็จ = มีฟองข้อความเพิ่ม"""
+    key = _n(msg)[:20]
+    if len(key) < 2:
+        return 0
+    return sum(1 for e in items if not e["edit"] and key in _n(e["text"]) + _n(e["desc"]))
+
+
+def _sent_in_inbox(items, to, msg):
+    """ออกจากห้องแชทมาหน้ารายการแชทแล้ว แต่แถวของผู้รับบอกว่าเพิ่งส่ง (IG: "ม่อน · เพิ่งส่ง" / "คุณ: ข้อความ")"""
+    if not to:
+        return False
+    e = _find_name(items, to)
+    if e is None:
+        return False
+    x1, y1, x2, y2 = e["box"]
+    h = max(30, y2 - y1)
+    key = _n(msg)[:20]
+    for r in items:
+        if r["edit"] or not (y1 - h // 2 <= r["y"] <= y2 + int(1.8 * h)) or r["x"] < x1 - 40:
+            continue
+        txt = r["text"] + " " + r["desc"]
+        if _JUST_SENT.search(txt) or (len(key) >= 2 and key in _n(txt) and r is not e):
+            return True
+    return bool(_JUST_SENT.search(e["text"] + " " + e["desc"]))
+
+
+def _verify_sent(msg, before=None, to="", tries=5):
+    """ส่งจริงไหม — ตรวจซ้ำได้หลายรอบ (แอปล้างช่องพิมพ์ช้า/อ่านจอตอนกำลังเปลี่ยนหน้า)
+    สำเร็จเมื่อ: ช่องพิมพ์ว่าง · มีฟองข้อความนี้เพิ่มจากก่อนกด · ออกมาหน้ารายการแชทแล้วแถวผู้รับขึ้น "เพิ่งส่ง"
+    คืน (True, "ok"|"inbox") / (False, "still"|"left"|"อ่านจอไม่ได้")"""
+    why = "อ่านจอไม่ได้"
+    head = msg.strip()[:10]
+    for i in range(max(1, tries)):
+        if i:
+            time.sleep(0.5)
+        try:
+            items = _items()
+        except RuntimeError:
+            continue
+        comp = _composer(items)
+        if comp:
+            if not head or head not in comp["text"]:
+                return True, "ok"
+            if before is not None and _bubbles(items, msg) > before:
+                return True, "ok"                       # ช่องพิมพ์ยังโชว์ข้อความเก่า (แคช) แต่ฟองข้อความขึ้นแล้ว
+            why = "still"
+        else:
+            if _sent_in_inbox(items, to, msg):
+                return True, "inbox"
+            why = "left"
+    return False, why
+
+
+def _send_in_chat(app, msg, ctx, to=""):
+    """กดส่งในห้องแชท + ตรวจว่าส่งจริง | จำปุ่มที่ใช้ได้ไว้ใช้ครั้งหน้า (สกิล)
+    กดแล้วหลุดออกจากห้องแชท → ย้อนกลับครั้งเดียว ถ้ากลับเข้าห้องไม่ได้/ข้อความหายจากช่องพิมพ์ → หยุด (ไม่กดมั่ว ไม่ส่งซ้ำ)"""
     import permissions
     import screen_tools
     import skills
@@ -1141,6 +1193,33 @@ def _send_in_chat(app, msg, ctx):
     comp = _composer(items)
     if not comp:
         return False, "หาช่องพิมพ์ไม่เจอ"
+    before = _bubbles(items, msg)
+    head = msg.strip()[:10]
+
+    def check():
+        ok, why = _verify_sent(msg, before, to)
+        if ok or why != "left":
+            return ok, why
+        print("[dm] กดแล้วออกจากห้องแชท → ย้อนกลับ", flush=True)
+        screen_tools.adb_shell(["input", "keyevent", "4"])
+        time.sleep(1.0)
+        back = _wait_items(lambda it: _composer(it) is not None or _sent_in_inbox(it, to, msg), timeout=2.5)
+        if back is None:
+            return False, "lost"                        # กลับเข้าห้องแชทไม่ได้ → ไม่กดอะไรต่อบนหน้าอื่น
+        c = _composer(back)
+        if c is None:
+            return True, "inbox"
+        if _bubbles(back, msg) > before:
+            return True, "ok"
+        if head and head not in c["text"]:
+            return False, "lost"                        # ข้อความหายจากช่องพิมพ์ แต่ไม่เห็นฟองข้อความ → ไม่แน่ใจ
+        return False, "left"
+
+    def done(e, how):
+        if e is not None:
+            skills.ui_learn(app, "send", e)
+        return True, how
+
     learned = skills.ui_match(app, "send", items)
     cands = ([learned] if learned else []) + _send_candidates(items, comp)
     tried = set()
@@ -1148,35 +1227,34 @@ def _send_in_chat(app, msg, ctx):
         if (e["x"], e["y"]) in tried or len(tried) >= 3:
             continue
         tried.add((e["x"], e["y"]))
-        print(f"[dm] กดส่ง: {(e['text'] or e['desc'] or e['id'])!r} @{e['x']},{e['y']}", flush=True)
+        label = e["text"] or e["desc"] or e["id"] or "ขวาของช่องพิมพ์"
+        print(f"[dm] กดส่ง: {label!r} @{e['x']},{e['y']}", flush=True)
         screen_tools.adb_shell(["input", "tap", str(e["x"]), str(e["y"])])
         time.sleep(0.6)
-        ok, why = _verify_sent(msg)
+        ok, why = check()
         if ok:
-            skills.ui_learn(app, "send", e)
-            return True, f"กดส่งแล้ว (ปุ่ม {e['text'] or e['desc'] or e['id'] or 'ขวาของช่องพิมพ์'})"
+            return done(e, f"กดส่งแล้ว (ปุ่ม {label})" + (" — ยืนยันจากรายการแชท: เพิ่งส่ง" if why == "inbox" else ""))
+        if why == "lost":
+            return False, f"{UNSURE} (กดปุ่ม {label} แล้วหลุดออกจากห้องแชท)"
         if e is learned:
             skills.ui_forget(app, "send")
-        if why == "left":                         # กดแล้วไปหน้าอื่น (เช่น โปรไฟล์) → ย้อนกลับมาห้องแชท
-            print("[dm] กดแล้วออกจากห้องแชท → ย้อนกลับ", flush=True)
-            screen_tools.adb_shell(["input", "keyevent", "4"])
-            time.sleep(1.0)
     v = screen_tools.vision_find("ปุ่มส่งข้อความ (อยู่ข้างช่องพิมพ์ข้อความด้านล่าง)")   # มองภาพหาปุ่มส่ง
     if v and (v["x"], v["y"]) not in tried:
         print(f"[dm] กดส่ง (มองภาพ): {v['text']!r} @{v['x']},{v['y']}", flush=True)
         screen_tools.adb_shell(["input", "tap", str(v["x"]), str(v["y"])])
         time.sleep(1.0)
-        ok, why = _verify_sent(msg)
+        ok, why = check()
         if ok:
             return True, "กดส่งแล้ว (หาปุ่มด้วยการมองภาพ)"
-        if why == "left":
-            screen_tools.adb_shell(["input", "keyevent", "4"])
-            time.sleep(1.0)
+        if why == "lost":
+            return False, f"{UNSURE} (กดปุ่มที่มองเห็นแล้วหลุดออกจากห้องแชท)"
     screen_tools.adb_shell(["input", "keyevent", "66"])        # สุดท้าย: ปุ่ม Enter
     time.sleep(1.0)
-    ok, why = _verify_sent(msg)
+    ok, why = check()
     if ok:
         return True, "กดส่งแล้ว (Enter)"
+    if why == "lost":
+        return False, f"{UNSURE} (กด Enter แล้วหลุดออกจากห้องแชท)"
     try:
         _dump_log("กดส่งไม่สำเร็จ", _items())
     except RuntimeError:

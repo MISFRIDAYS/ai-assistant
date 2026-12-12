@@ -108,6 +108,8 @@ class ScreenService : AccessibilityService() {
 
     private fun node(n: AccessibilityNodeInfo?, idx: Int, sb: StringBuilder, depth: Int) {
         if (n == null || depth > 60) return
+        // ช่องพิมพ์: อ่านค่าล่าสุดจากแอปจริง (แคชของระบบอาจยังเก็บข้อความที่ส่งไปแล้ว → นึกว่ายังไม่ได้ส่ง)
+        if (n.isEditable) try { n.refresh() } catch (_: Exception) {}
         val r = Rect()
         n.getBoundsInScreen(r)
         var text: CharSequence? = n.text
