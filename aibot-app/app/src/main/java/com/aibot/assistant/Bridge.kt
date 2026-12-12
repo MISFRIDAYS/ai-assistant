@@ -1014,6 +1014,9 @@ object Bridge {
     @JvmStatic fun micStop() = Mic.stop()
     @JvmStatic fun micFlush() = Mic.flush()
     @JvmStatic fun micError(): String = Mic.lastError
+    @JvmStatic fun micSetClean(on: Boolean) { Mic.clean = on }
+    @JvmStatic fun micInfo(): String = Mic.info(app)
+    @JvmStatic fun playVolume(v: Float) = Player.volume(v)
     @JvmStatic fun micAllowed(): Boolean = has(Manifest.permission.RECORD_AUDIO)
     /** ระบบรู้จำเสียงของเครื่อง (Google) ใช้ได้ไหม / ฟังหนึ่งประโยค → JSON */
     @JvmStatic fun googleSttAvailable(): Boolean = GoogleStt.available()

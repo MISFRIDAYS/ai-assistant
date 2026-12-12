@@ -349,6 +349,7 @@ def start_voice():
         return False
     if os.environ.get("VOICE_AUTOSTART", "1") == "0" or not Bridge.micAllowed():
         return False
+    sync_voiceprint()
 
     def run():
         import voice_chat
@@ -854,6 +855,47 @@ def command_catalog():
         except Exception:  # noqa: BLE001
             pass
     return cmdmenu.catalog()
+
+
+def sync_voiceprint():
+    """ลายเสียงต้องตรงกับโหมดไมค์ (ตัวกรองเสียงของเครื่องเปลี่ยนลักษณะเสียง) — ไม่ตรง → สลับ/ให้สอนเสียงใหม่"""
+    try:
+        import speaker_id
+        r = speaker_id.sync_pipe()
+        if r == "swapped":
+            log(f"🎙️ ใช้ลายเสียงของโหมดไมค์ '{speaker_id.pipe()}' ที่เคยสอนไว้")
+        elif r == "need_enroll":
+            log("🎙️ ปรับไมค์ให้ชัดขึ้นแล้ว → ต้องลงทะเบียนเสียงใหม่ 1 ครั้ง (เปิดแอปแล้วทำตามหน้าจอ)")
+        return r
+    except Exception as e:  # noqa: BLE001
+        log("voiceprint sync:", e)
+        return "error"
+
+
+def app_foreground():
+    """แอปขึ้นหน้าจอ (MainActivity.onResume) → ไมค์ที่ระบบพักไว้ (บริการถูกเปิดจากเบื้องหลัง) กลับมาฟังได้แล้ว
+    เปิดตัวอัดเสียงใหม่ให้ แล้วเอาแจ้งเตือน "JARVIS พักฟังอยู่" ออก · คืน True ถ้าเปิดไมค์ใหม่"""
+    try:
+        setup()
+        sync_voiceprint()
+        voice_chat = sys.modules.get("voice_chat")          # ผู้ช่วยเสียงยังไม่เริ่ม → ไม่มีไมค์ให้เปิดใหม่
+        mic = getattr(voice_chat, "MIC", None)
+        if mic is None or not hasattr(mic, "restart"):
+            return False
+        info = mic.read_info() if hasattr(mic, "read_info") else {}
+        if mic.silent_for() <= 3 and not info.get("silenced"):
+            return False
+        time.sleep(0.6)                                    # ให้ระบบอัปเดตสถานะบริการเบื้องหน้าก่อน
+        mic.restart()
+        log("🎙️ แอปขึ้นหน้าจอ → เปิดไมค์ใหม่ (ระบบพักไมค์ไว้ตอนอยู่เบื้องหลัง)")
+        try:
+            Bridge.cancelNotif(voice_chat.MIC_PAUSED_NOTIF)
+        except Exception:  # noqa: BLE001
+            pass
+        return True
+    except Exception as e:  # noqa: BLE001
+        log("app_foreground:", e)
+        return False
 
 
 def mic_enabled():

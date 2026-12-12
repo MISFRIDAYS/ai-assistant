@@ -97,6 +97,53 @@ def enrolled():
     return available() and _load() is not None
 
 
+# ---------------------------------------------------------------- ลายเสียงต้องตรงกับวิธีรับเสียง
+# ตัวกรองเสียงของเครื่อง (ลดเสียงรบกวน/ปรับดัง/ตัดเสียงสะท้อน) เปลี่ยนลักษณะเสียง → ลายเสียงที่สอนด้วยไมค์ดิบจะไม่ตรง
+
+def pipe():
+    """วิธีรับเสียงตอนนี้: clean1 = ใช้ตัวกรองเสียงของเครื่อง (แอป) · raw = ไมค์ดิบ"""
+    return "clean1" if getattr(config, "MIC_CLEAN", False) else "raw"
+
+
+def _backup(name):
+    return os.path.join(config.DATA_DIR, f"voiceprint.{name}.json")
+
+
+def _pipe_of(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f).get("pipe") or "raw"           # ไฟล์รุ่นเก่าไม่มีค่านี้ = สอนด้วยไมค์ดิบ
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def sync_pipe():
+    """ให้ลายเสียงที่ใช้อยู่ตรงกับวิธีรับเสียงตอนนี้ (แอปเท่านั้น)
+    ไม่ตรง → เก็บของเดิมไว้เป็น voiceprint.<วิธีเดิม>.json แล้วใช้ลายเสียงของวิธีนี้ถ้าเคยสอนไว้
+    คืน ok (ตรงอยู่แล้ว/ไม่มีอะไรต้องทำ) · swapped (สลับไปใช้ของที่เคยสอน) · need_enroll (ต้องสอนเสียงใหม่)"""
+    if not config.ANDROID_APP:
+        return "ok"
+    cur, p = pipe(), _path()
+    if os.path.exists(p):
+        have = _pipe_of(p)
+        if have is None or have == cur:                         # อ่านไม่ได้ → ไม่แตะ / ตรงอยู่แล้ว
+            return "ok"
+        os.replace(p, _backup(have))
+    else:
+        have = None
+    _cache["prof"] = None
+    b = _backup(cur)
+    if os.path.exists(b):
+        os.replace(b, p)
+        return "swapped"
+    return "need_enroll" if have is not None else "ok"
+
+
+def mic_changed():
+    """เคยสอนเสียงด้วยวิธีรับเสียงอื่นไว้ (เพิ่งเปลี่ยนโหมดไมค์) แต่ยังไม่ได้สอนของวิธีนี้"""
+    return not enrolled() and any(os.path.exists(_backup(n)) for n in ("raw", "clean1") if n != pipe())
+
+
 def _score(v, prof):
     """ระยะห่างแบบปรับสเกล → คะแนน 0-1 (1 = เหมือนมาก) — ไม่ต้องใช้ numpy"""
     mu, sd = prof["mean"], prof["std"]
@@ -139,7 +186,7 @@ def _build(vecs, n_enrolled):
         scores.append(_score(vecs[i], {"mean": rmu, "std": rsd}))
     lo = sorted(scores)[min(1, len(scores) - 1)] if len(scores) >= 8 else min(scores)   # ตัดตัวที่แย่สุดทิ้งเมื่อมีมากพอ
     return {"mean": mu, "std": sd, "n": n_enrolled, "vecs": vecs, "self": scores,
-            "threshold": round(max(0.2, lo - MARGIN), 3)}
+            "threshold": round(max(0.2, lo - MARGIN), 3), "pipe": pipe()}
 
 
 def adapt(pcm):

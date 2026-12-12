@@ -296,7 +296,9 @@ WAKE_MIN_DB = float(os.environ.get("WAKE_MIN_DB", "-35"))
 VAD_MIN_RMS = float(os.environ.get("VAD_MIN_RMS", "60"))          # ความดังขั้นต่ำที่นับว่าเป็นเสียงพูด
 VOICE_MIN_SPEECH = float(os.environ.get("VOICE_MIN_SPEECH", "0.4"))   # ต้องมีเสียงพูดชัดๆ อย่างน้อยกี่วินาที (กันเสียงรบกวน)
 VAD_END_SILENCE = float(os.environ.get("VAD_END_SILENCE", "0.9"))  # เงียบกี่วินาทีถือว่าพูดจบ
-BARGE_IN = _bool("BARGE_IN", "0")                                  # พูดแทรกตอน AI กำลังพูดได้
+# แอป: ไมค์ใช้ตัวกรองของเครื่อง (ลดเสียงรบกวน + ปรับดังอัตโนมัติ + ตัดเสียงสะท้อน) → ฟังชัดขึ้น + พูดแทรกได้
+MIC_CLEAN = ANDROID_APP and _bool("MIC_CLEAN", "1")
+BARGE_IN = _bool("BARGE_IN", "1" if MIC_CLEAN else "0")            # พูดแทรกตอน AI กำลังพูดได้
 BARGE_IN_FACTOR = float(os.environ.get("BARGE_IN_FACTOR", "2.0"))  # ต้องดังกว่าเสียงลำโพงที่ไมค์ได้ยินกี่เท่า
 BARGE_IN_MS = int(os.environ.get("BARGE_IN_MS", "250"))            # ต้องพูดต่อเนื่องนานกี่ ms ถึงนับว่าพูดแทรก
 VOICE_BEEP = _bool("VOICE_BEEP", "0")                              # 1 = มีเสียงติ๊ดก่อนฟัง

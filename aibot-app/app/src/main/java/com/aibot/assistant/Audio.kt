@@ -23,6 +23,51 @@ object Mic {
     @Volatile var lastError = ""
     @Volatile var level = 0f                       // ความดังล่าสุด (ใช้ขยับจุดสีบนแผงผู้ช่วย)
     @Volatile private var gen = 0                  // รอบการเปิดไมค์ (ตัวอ่านเสียงรอบเก่าต้องหยุด แม้เปิดใหม่เร็ว)
+    /** โหมดตัดเสียงรบกวน: ใช้ตัวกรองเสียงของเครื่อง (ลดเสียงรบกวน + ปรับดังอัตโนมัติ + ตัดเสียงสะท้อน)
+     *  ไมค์ MatePad เบามาก → เดิมต้องขยายในซอฟต์แวร์ (ขยายเสียงรบกวนไปด้วย) · ตัดเสียงสะท้อน = พูดแทรกได้ */
+    @Volatile var clean = true
+    private val effects = ArrayList<android.media.audiofx.AudioEffect>()
+    @Volatile private var source = ""
+    @Volatile private var fx = mapOf<String, Boolean>()
+
+    /** ผูกตัวกรองที่เครื่องมี (ไม่มี = ข้าม) */
+    private fun attachEffects(r: AudioRecord) {
+        val on = HashMap<String, Boolean>()
+        fun add(name: String, ok: Boolean, make: () -> android.media.audiofx.AudioEffect?) {
+            on[name] = false
+            if (!ok) return
+            try {
+                make()?.let { e -> e.enabled = true; effects.add(e); on[name] = e.enabled }
+            } catch (_: Throwable) {}
+        }
+        val sid = r.audioSessionId
+        add("ns", android.media.audiofx.NoiseSuppressor.isAvailable()) { android.media.audiofx.NoiseSuppressor.create(sid) }
+        add("agc", android.media.audiofx.AutomaticGainControl.isAvailable()) { android.media.audiofx.AutomaticGainControl.create(sid) }
+        add("aec", android.media.audiofx.AcousticEchoCanceler.isAvailable()) { android.media.audiofx.AcousticEchoCanceler.create(sid) }
+        fx = on
+    }
+
+    private fun releaseEffects() {
+        for (e in effects) try { e.release() } catch (_: Throwable) {}
+        effects.clear()
+    }
+
+    /** สถานะไมค์: แหล่งเสียง · ตัวกรองที่ทำงาน · ระบบพักไมค์ของเราไหม · มีแอปอื่นอัดเสียงอยู่กี่ตัว */
+    fun info(c: android.content.Context): String {
+        val r = rec
+        var silenced = false
+        var others = 0
+        try {
+            if (r != null && android.os.Build.VERSION.SDK_INT >= 29)
+                silenced = r.activeRecordingConfiguration?.isClientSilenced ?: false
+            val am = c.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+            val mine = r?.audioSessionId ?: -1
+            others = am.activeRecordingConfigurations.count { it.clientAudioSessionId != mine }
+        } catch (_: Throwable) {}
+        return org.json.JSONObject().put("source", source).put("clean", clean)
+            .put("ns", fx["ns"] == true).put("agc", fx["agc"] == true).put("aec", fx["aec"] == true)
+            .put("running", running).put("silenced", silenced).put("others", others).toString()
+    }
 
     @SuppressLint("MissingPermission")
     @Synchronized
@@ -30,11 +75,20 @@ object Mic {
         if (running) return true
         return try {
             val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val r = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, maxOf(min, FRAME * 8))
-            if (r.state != AudioRecord.STATE_INITIALIZED) {
-                lastError = "AudioRecord init failed"; r.release(); return false
+            fun open(src: Int): AudioRecord? {
+                val a = try {
+                    AudioRecord(src, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, FRAME * 8))
+                } catch (_: Exception) { return null }
+                if (a.state == AudioRecord.STATE_INITIALIZED) return a
+                a.release(); return null
             }
+            // โหมดตัดเสียงรบกวน: แหล่งเสียงแบบ "คุยโทร" (เครื่องเปิดตัวกรองให้เอง) · เปิดไม่ได้ → ไมค์ดิบแบบเดิม
+            val vc = if (clean) open(MediaRecorder.AudioSource.VOICE_COMMUNICATION) else null
+            source = if (vc != null) "voice_communication" else "voice_recognition"
+            val r = vc ?: open(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+            if (r == null) { lastError = "AudioRecord init failed"; return false }
+            releaseEffects()
+            if (clean) attachEffects(r) else fx = mapOf()
             r.startRecording()
             rec = r
             val my = ++gen
@@ -76,6 +130,7 @@ object Mic {
         running = false
         gen++
         try { rec?.stop() } catch (_: Exception) {}
+        releaseEffects()
         try { rec?.release() } catch (_: Exception) {}
         rec = null
     }
@@ -85,7 +140,13 @@ object Mic {
 object Player {
     private var mp: MediaPlayer? = null
     @Volatile var playing = false
+    @Volatile private var vol = 1f                    // ลดเสียงชั่วคราว (ฟังว่าผู้ใช้พูดแทรกจริงไหม) — ใช้กับเสียงที่เล่นต่อไปด้วย
     private var tts: TextToSpeech? = null
+
+    fun volume(v: Float) {
+        vol = v.coerceIn(0f, 1f)
+        try { mp?.setVolume(vol, vol) } catch (_: Exception) {}
+    }
     @Volatile private var ttsReady = false
 
     fun play(path: String, wait: Boolean): Boolean {
@@ -99,6 +160,7 @@ object Player {
             p.setOnCompletionListener { playing = false; done.countDown(); it.release(); if (mp === it) mp = null }
             p.setOnErrorListener { mpp, _, _ -> playing = false; done.countDown(); mpp.release(); if (mp === mpp) mp = null; true }
             p.prepare()
+            p.setVolume(vol, vol)
             mp = p
             playing = true
             p.start()

@@ -224,23 +224,26 @@ class MicStream:
             raise RuntimeError(f"ไมค์หยุดส่งเสียง: {self.dead}")
         return item
 
+    hear_through = False    # True = รับเสียงช่วงลำโพงพูดด้วย (ฟังว่าผู้ใช้พูดแทรกอะไร ตอนลดเสียงบอทลง)
+
     def _frame(self, timeout=1.0):
-        """ท่อนเสียงถัดไปที่ลำโพงไม่ได้พูดอยู่ (ช่วงลำโพงพูด = ข้าม)"""
+        """ท่อนเสียงถัดไปที่ลำโพงไม่ได้พูดอยู่ (ช่วงลำโพงพูด = ข้าม ยกเว้นตั้ง hear_through)"""
         t0 = time.time()
         while True:
             item = self._get(timeout)
             if item is None or time.time() - t0 > timeout:
                 return b"\x00\x00" * FRAME_SAMPLES
             frame, speaking = item
-            if not speaking:
+            if not speaking or self.hear_through:
                 return frame
 
     def watch_interrupt(self, active, factor=None, paused=None):
         """ระหว่างที่ AI กำลังคิด/พูด คอยฟังว่าผู้ใช้พูดแทรกไหม
         ช่วงลำโพงพูด: เทียบกับระดับเสียงลำโพงที่ไมค์ได้ยิน (ค่าสูงช่วง 90% ใน 2 วินาทีล่าสุด)
         ต้องดังกว่า factor เท่า ต่อเนื่อง BARGE_IN_MS จึงนับว่าพูดแทรก
-        คืนเสียงช่วงที่พูดแทรก (list ของท่อน) หรือ None เมื่อ active() เป็น False"""
-        factor = factor or config.BARGE_IN_FACTOR
+        คืนเสียงช่วงที่พูดแทรก (list ของท่อน) หรือ None เมื่อ active() เป็น False
+        factor ไม่ระบุ → ใช้ของไมค์ (ไมค์มีตัวตัดเสียงสะท้อน = ต่ำได้) หรือค่าในตั้งค่า"""
+        factor = factor or getattr(self, "barge_factor", None) or config.BARGE_IN_FACTOR
         echo_levels = collections.deque(maxlen=70)    # ระดับเสียงลำโพงล่าสุด ~2 วินาที
         run = collections.deque(maxlen=20)
         pending = []                                  # ระดับเสียงช่วงที่กำลังดังผิดปกติ
@@ -323,9 +326,16 @@ class MicStream:
             self.noise = value
 
     def utterance(self, wait_timeout=None, max_seconds=15.0, end_silence=0.7, min_speech=0.25,
-                  initial=None):
+                  initial=None, hear_through=False):
         """รอจนผู้ใช้พูดแล้วหยุด คืน PCM bytes ของประโยคนั้น (หรือ None ถ้าเกิน wait_timeout)
-        initial = เสียงที่ได้มาแล้ว (กรณีผู้ใช้พูดแทรก) → ฟังต่อจากนั้นจนพูดจบ"""
+        initial = เสียงที่ได้มาแล้ว (กรณีผู้ใช้พูดแทรก) → ฟังต่อจากนั้นจนพูดจบ
+        hear_through = ฟังต่อแม้ลำโพงยังพูดอยู่ (บอทลดเสียงไว้ระหว่างตรวจว่าพูดแทรกจริงไหม)"""
+        if hear_through:
+            self.hear_through = True
+            try:
+                return self.utterance(wait_timeout, max_seconds, end_silence, min_speech, initial)
+            finally:
+                self.hear_through = False
         pre = collections.deque(maxlen=17)          # เก็บเสียงก่อนเริ่มพูด 0.5 วินาที (ไม่ให้พยางค์แรกหาย)
         voiced, speech, silence, loud_run = [], 0, 0, 0
         upeak = 0.0                                  # เสียงพูดที่ดังที่สุดในประโยคนี้
@@ -515,8 +525,13 @@ class AndroidMic(MicStream):
         self.b = android_shim.bridge()
         if not self.b.micAllowed():
             raise RuntimeError("แอปยังไม่ได้รับสิทธิ์ไมค์ (เปิดแอป → 🔐 สิทธิ์)")
+        try:
+            self.b.micSetClean(bool(getattr(config, "MIC_CLEAN", False)))
+        except Exception:  # noqa: BLE001
+            pass
         if not self.b.micStart():
             raise RuntimeError(f"เปิดไมค์ไม่ได้: {self.b.micError()}")
+        self.read_info(log=True)
         self.proc = None
         self.closed = False
         self.owner = None          # thread ที่จองไมค์อยู่ (ปุ่มไมค์ในแอป) — คนอื่นได้ความเงียบชั่วคราว
@@ -525,6 +540,25 @@ class AndroidMic(MicStream):
         self.noise = 40.0          # AudioRecord ของแอปเสียงเบากว่า PulseAudio → เริ่มเกณฑ์ต่ำ
 
     NOISE_CAP = 120.0
+    info = {}
+
+    def read_info(self, log=False):
+        """สถานะไมค์จากระบบ: ตัวกรองไหนทำงาน · ระบบพักไมค์เราไหม · แอปอื่นอัดเสียงอยู่ไหม
+        มีตัวตัดเสียงสะท้อน → พูดแทรกได้ด้วยเสียงปกติ / ไม่มี → ต้องดังกว่าเสียงลำโพงที่ไมค์ได้ยิน 3 เท่า"""
+        import json
+        try:
+            info = json.loads(str(self.b.micInfo()) or "{}")
+        except Exception:  # noqa: BLE001
+            info = {}
+        self.info = info
+        self.barge_factor = config.BARGE_IN_FACTOR if info.get("aec") else max(3.0, config.BARGE_IN_FACTOR)
+        if log and info:
+            def mark(k):
+                return "✓" if info.get(k) else "✗"
+            print(f"🎙️ ไมค์: {'ตัดเสียงรบกวน' if info.get('clean') else 'แบบดิบ'} ({info.get('source', '?')}) · "
+                  f"ลดเสียงรบกวน {mark('ns')} · ปรับดังอัตโนมัติ {mark('agc')} · ตัดเสียงสะท้อน {mark('aec')}",
+                  flush=True)
+        return info
 
     def _frame(self, timeout=1.0):
         if self.owner is not None and threading.get_ident() != self.owner:
@@ -558,6 +592,8 @@ class AndroidMic(MicStream):
             self.closed = False
             self._start_reader()                       # ตั้ง noise ใหม่ด้วย
             print("🎙️ ตัวอ่านเสียงหลุด → เริ่มใหม่แล้ว", flush=True)
+        if ok:
+            self.read_info()
         self.noise = 40.0
         self.reset_noise()
         self.speech_peak = 0.0

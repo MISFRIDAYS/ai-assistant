@@ -220,6 +220,8 @@ def get_mic():
 
 
 _gate_log = [0.0]
+_gate_ui = [0.0]
+GATE_UI_EVERY = 600.0
 
 
 def owner_voice(pcm, lenient=None):
@@ -231,6 +233,15 @@ def owner_voice(pcm, lenient=None):
                 if time.time() - _gate_log[0] > 60:
                     _gate_log[0] = time.time()
                     log("🔒 ยังไม่ได้ลงทะเบียนเสียง — ไม่รับคำสั่งเสียงจนกว่าจะลงทะเบียนในแอป")
+                if time.time() - _gate_ui[0] > GATE_UI_EVERY:      # บอกบนแถบด้วย ไม่ให้ "เรียกแล้วเงียบ"
+                    _gate_ui[0] = time.time()
+                    msg = ("🔒 ปรับไมค์ให้ชัดขึ้นแล้ว — เปิดแอป JARVIS เพื่อลงทะเบียนเสียงใหม่ (~1 นาที)"
+                           if speaker_id.mic_changed() else
+                           "🔒 เปิดแอป JARVIS เพื่อลงทะเบียนเสียงก่อน แล้วจะสั่งด้วยเสียงได้")
+                    try:
+                        ui.done(msg)
+                    except Exception:  # noqa: BLE001
+                        pass
                 return False
         except Exception as e:  # noqa: BLE001
             log("enroll check error:", e)
@@ -325,6 +336,40 @@ class Interrupted(Exception):
     pass
 
 
+def is_echo(heard, spoken, ratio=0.6):
+    """ข้อความที่ไมค์ได้ยิน = คำพูดของบอทเอง (เสียงลำโพงย้อนเข้าไมค์) ไหม — มีช่วงซ้ำกันยาว ≥ ratio ของที่ได้ยิน"""
+    import difflib
+    a, b = _norm(heard or ""), _norm(spoken or "")
+    if len(a) < 2 or not b:
+        return False
+    m = difflib.SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b))
+    return m.size >= max(3, int(len(a) * ratio))
+
+
+def check_barge(frames, speaker):
+    """ได้ยินเสียงดังระหว่างบอทพูด → ลดเสียงบอทลง ฟังจนผู้ใช้พูดจบ แล้วตัดสินว่าพูดแทรกจริงไหม
+    คืนข้อความที่ผู้ใช้พูด · "" = ไม่ใช่ (เสียงบอทเองย้อนเข้าไมค์ / คนอื่น / ฟังไม่ออก) → คืนความดัง พูดต่อ
+    (เสียงยังเบาอยู่ตอนคืนข้อความ — ผู้เรียกหยุดเสียงแล้วค่อย duck(False))"""
+    mic = get_mic()
+    log("✋ ได้ยินเสียงระหว่างพูด → ลดเสียงแล้วฟัง", f"(เสียง/เกณฑ์ = {getattr(mic, 'last_barge', None)})")
+    voice.duck(True)
+    text, pcm = "", None
+    try:
+        pcm = mic.utterance(initial=frames, end_silence=config.VAD_END_SILENCE, max_seconds=10, hear_through=True)
+        text = (voice.transcribe_pcm(pcm, accurate=True) if pcm else "") or ""
+    except Exception as e:  # noqa: BLE001
+        log("ถอดเสียงพูดแทรกไม่ได้:", e)
+    if text and is_echo(text, " ".join(getattr(speaker, "spoken", []) or [])):
+        log("🔁 เสียงบอทเองย้อนเข้าไมค์ → พูดต่อ:", text[:60])
+        text = ""
+    elif text and not owner_voice(pcm, lenient=0.08):
+        log("🔇 เสียงแทรกไม่ใช่เจ้าของ → พูดต่อ:", text[:60])
+        text = ""
+    if not text:
+        voice.duck(False)
+    return text
+
+
 def answer(text, ctx):
     """ส่งให้ AI แล้วพูดคำตอบทันทีที่ AI เริ่มพิมพ์ (สตรีม)
     ระหว่างนั้นคอยฟังว่าผู้ใช้พูดแทรกไหม → ถ้าพูดแทรก หยุดพูดทันทีแล้วคืน "คำพูดใหม่" ของผู้ใช้"""
@@ -364,22 +409,36 @@ def answer(text, ctx):
     ctx.acting = False
     th = threading.Thread(target=run, daemon=True)
     th.start()
-    frames = None
+    new_text, cut = "", None
     if config.BARGE_IN:
         # ระหว่างบอทกำลังทำงานหลายขั้น (เปิดแอป → หาแชท → พิมพ์ → ส่ง) ไม่รับการพูดแทรก
         # ไม่งั้นไมค์ได้ยินเสียง "โอเคครับ" ของบอทเอง แล้วยกเลิกงานกลางทาง (ตอบโอเคแต่ไม่ทำต่อ)
-        frames = get_mic().watch_interrupt(lambda: th.is_alive() or speaker.busy(),
-                                           paused=lambda: ctx.confirming or (getattr(ctx, "acting", False)
-                                                                             and th.is_alive()))
+        # แอป: ได้ยินเสียง → ลดเสียงบอท ฟังให้จบ ตัดสินก่อน (เสียงบอทเอง/คนอื่น = พูดต่อ ไม่หยุดเองแบบไม่มีเหตุผล)
+        while not new_text:
+            frames = get_mic().watch_interrupt(lambda: th.is_alive() or speaker.busy(),
+                                               paused=lambda: ctx.confirming or (getattr(ctx, "acting", False)
+                                                                                 and th.is_alive()))
+            if not frames:
+                break
+            if not voice.can_duck():                     # คอม/Termux ลดเสียงไม่ได้ → หยุดพูดทันทีแล้วค่อยฟัง (แบบเดิม)
+                cut = frames
+                break
+            new_text = check_barge(frames, speaker)
     else:
         th.join()
-    if frames:
+    if cut:
         cancel.set()
         speaker.stop()
         log("✋ ผู้ใช้พูดแทรก", f"(เสียง/เกณฑ์ = {getattr(get_mic(), 'last_barge', None)})")
-        pcm = get_mic().utterance(initial=frames, end_silence=config.VAD_END_SILENCE)
-        new_text = voice.transcribe_pcm(pcm, accurate=True) if pcm else ""
+        pcm = get_mic().utterance(initial=cut, end_silence=config.VAD_END_SILENCE)
+        new_text = (voice.transcribe_pcm(pcm, accurate=True) if pcm else "") or ""
         log("🎤 (พูดแทรก)", new_text or "(ฟังไม่ออก)")
+    elif new_text:
+        cancel.set()
+        speaker.stop()
+        voice.duck(False)                                # เสียงคำตอบถัดไปดังปกติ
+        log("🎤 (พูดแทรก)", new_text)
+    if cut or new_text:
         # พูดต่อจากประโยคเดิม (เว้นจังหวะนิดเดียวแล้วบอทตัดว่าจบ) → รวมเป็นคำสั่งเดียว
         if new_text and not getattr(ctx, "acting", False) and time.time() - t0 < 12 and \
                 re.match(r"^\s*(แล้ว|และ|ต่อ|กับ|ด้วย|พร้อม|ไปที่|ที่|ส่ง|พิมพ์|ว่า|บอกว่า)", new_text):
@@ -757,35 +816,82 @@ def _skeleton(word):
     return re.sub(r"[^ก-ฮ]", "", re.sub(r"[ะาำิีึืุูเแโใไๅ็่้๊๋์ั]", "", word))
 
 
+MIC_PAUSED_NOTIF = 47
+MSG_OTHER_APP = ("🎙️ ไมค์ถูกแอปอื่นใช้อยู่ชั่วคราว (เช่น กำลังโทร/อัดเสียง/วิดีโอคอล หรือแอปที่เปิดอยู่ขอใช้ไมค์) "
+                 "— ปิดแอปนั้นแล้วผู้ช่วยจะกลับมาฟังเอง / พิมพ์สั่งผ่านปุ่มลอยได้ตลอด")
+MSG_SYS_PAUSED = ("🎙️ ระบบพักไมค์ของ JARVIS ไว้ (แอปถูกเปิดใหม่จากเบื้องหลัง เช่น หลังเปิดเครื่อง/ระบบปิดแอป) "
+                  "— แตะการแจ้งเตือน หรือเปิดแอป JARVIS ครั้งเดียว แล้วจะฟังต่อเอง")
+
+
+def mic_block_reason(mic):
+    """ไมค์เงียบสนิทเพราะอะไร: "system" = Android พักไมค์ของเรา (บริการถูกเปิดจากเบื้องหลัง)
+    "other" = แอปอื่นกำลังใช้ไมค์ · "" = ไม่รู้ (ถามระบบไม่ได้)"""
+    info = {}
+    try:
+        info = mic.read_info() if hasattr(mic, "read_info") else {}
+    except Exception:  # noqa: BLE001
+        info = {}
+    if not info:
+        return ""
+    if int(info.get("others") or 0) > 0:
+        return "other"
+    return "system" if info.get("silenced") or not info.get("running", True) else ""
+
+
 def mic_watchdog(ctx):
-    """แจ้งเตือนเมื่อ Android ปิดไมค์ (มักเกิดตอน Termux อยู่เบื้องหลัง/ปิดจอ)"""
+    """แจ้งเตือนเมื่อ Android ปิดไมค์ (แอป: บอกสาเหตุจริง — ระบบพักไมค์ / แอปอื่นใช้อยู่)"""
     warned = False
     while True:
         time.sleep(5)
-        mic = MIC
-        if mic is None or not hasattr(mic, "silent_for"):
-            continue
-        blocked = mic.silent_for() > 8
-        if blocked and not warned:
-            warned = True
-            msg = ("🎙️ ไมค์ถูกแอปอื่นใช้อยู่ชั่วคราว (เช่น กำลังโทร/อัดเสียง/วิดีโอคอล หรือแอปที่เปิดอยู่ขอใช้ไมค์) "
-                   "— ปิดแอปนั้นแล้วผู้ช่วยจะกลับมาฟังเอง / พิมพ์สั่งผ่านปุ่มลอยได้ตลอด") if config.ANDROID_APP else \
-                  ("🎙️ ไมค์ถูกระบบปิดชั่วคราว (Termux อยู่เบื้องหลัง) — เปิดหน้า Termux ค้างไว้ "
-                   "หรือย่อเป็นหน้าต่างลอยเล็กๆ แล้วพูดได้ตามปกติ / สั่งผ่าน Telegram ได้ตลอด")
-            log(msg)
-            if not config.ANDROID_APP and not getattr(config, "DESKTOP", False):
-                os.system("termux-notification --id aimic -t '🎙️ ผู้ช่วยฟังไม่ได้ตอนนี้' "
-                          "-c 'เปิด Termux ค้างไว้ (หรือหน้าต่างลอย) เพื่อสั่งด้วยเสียง' >/dev/null 2>&1")
-            if config.VOICE_TO_TELEGRAM and ctx.tg and ctx.chat_id:
+        warned = mic_watch_once(ctx, warned)
+
+
+def mic_watch_once(ctx, warned):
+    """ตรวจไมค์ 1 รอบ คืนสถานะ "เตือนไปแล้ว" ใหม่"""
+    mic = MIC
+    if mic is None or not hasattr(mic, "silent_for"):
+        return warned
+    blocked = mic.silent_for() > 8
+    if blocked and not warned:
+        warned = True
+        if config.ANDROID_APP:
+            why = mic_block_reason(mic)
+            msg = MSG_SYS_PAUSED if why == "system" else MSG_OTHER_APP
+            if why == "system":
                 try:
-                    ctx.tg.send_message(ctx.chat_id, msg)
+                    import android_shim
+                    android_shim.bridge().postNotif(MIC_PAUSED_NOTIF, "🎙️ JARVIS พักฟังอยู่",
+                                                    "แตะเพื่อเปิด JARVIS แล้วจะกลับมาฟังคำสั่งเสียงเอง")
                 except Exception:  # noqa: BLE001
                     pass
-        elif not blocked and warned:
-            warned = False
-            log("🎙️ ไมค์กลับมาใช้ได้แล้ว")
-            if not config.ANDROID_APP and not getattr(config, "DESKTOP", False):
-                os.system("termux-notification-remove aimic >/dev/null 2>&1")
+            try:
+                ui.done(msg)
+            except Exception:  # noqa: BLE001
+                pass
+        else:
+            msg = ("🎙️ ไมค์ถูกระบบปิดชั่วคราว (Termux อยู่เบื้องหลัง) — เปิดหน้า Termux ค้างไว้ "
+                   "หรือย่อเป็นหน้าต่างลอยเล็กๆ แล้วพูดได้ตามปกติ / สั่งผ่าน Telegram ได้ตลอด")
+        log(msg)
+        if not config.ANDROID_APP and not getattr(config, "DESKTOP", False):
+            os.system("termux-notification --id aimic -t '🎙️ ผู้ช่วยฟังไม่ได้ตอนนี้' "
+                      "-c 'เปิด Termux ค้างไว้ (หรือหน้าต่างลอย) เพื่อสั่งด้วยเสียง' >/dev/null 2>&1")
+        if config.VOICE_TO_TELEGRAM and ctx.tg and ctx.chat_id:
+            try:
+                ctx.tg.send_message(ctx.chat_id, msg)
+            except Exception:  # noqa: BLE001
+                pass
+    elif not blocked and warned:
+        warned = False
+        log("🎙️ ไมค์กลับมาใช้ได้แล้ว")
+        if config.ANDROID_APP:
+            try:
+                import android_shim
+                android_shim.bridge().cancelNotif(MIC_PAUSED_NOTIF)
+            except Exception:  # noqa: BLE001
+                pass
+        elif not getattr(config, "DESKTOP", False):
+            os.system("termux-notification-remove aimic >/dev/null 2>&1")
+    return warned
 
 
 def announce_notifications(ctx):

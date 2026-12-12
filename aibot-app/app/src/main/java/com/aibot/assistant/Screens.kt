@@ -756,6 +756,10 @@ class SettingsActivity : PageActivity() {
         val dvc = card()
         dvc.addView(switchRow("แท็บเล็ต Wi-Fi (MatePad 11.5)", "ซ่อนคำสั่งที่เครื่องไม่มี: โทร/SMS ด้วยซิม · เน็ตมือถือ · ฮอตสปอต · NFC",
             env["DEVICE_PROFILE"] != "none") { _, on -> put("DEVICE_PROFILE", if (on) null else "none") })
+        dvc.addView(switchRow("🎙️ ไมค์ตัดเสียงรบกวน + พูดแทรกได้",
+            "ใช้ตัวกรองเสียงของเครื่อง: ฟังชัดขึ้น เรียกจากไกลได้ พูด \"หยุด\" ตอนจาร์วิสพูดได้ · " +
+                "สลับโหมดครั้งแรกต้องลงทะเบียนเสียงใหม่ (ลายเสียงของแต่ละโหมดเก็บไว้ สลับกลับไม่ต้องสอนซ้ำ)",
+            env["MIC_CLEAN"] != "0") { _, on -> put("MIC_CLEAN", if (on) null else "0") })
         section("◈ JARVIS · คอมพิวเตอร์")
         val jc = card()
         jc.addView(switchRow("บุคลิก JARVIS", "สุภาพ ฉลาด เรียกคุณว่า \"บอส\" · ปิด = คุยแบบเพื่อนสนิท",

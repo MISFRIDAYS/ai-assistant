@@ -665,7 +665,9 @@ class MainActivity : Activity() {
         list.removeAllViews()
         render()
         BotService.start(this)                // ยืนยันบริการเบื้องหน้า (ให้ไมค์ทำงานตอนแอปเปิดอยู่)
-        Floaty.pause()                        // อยู่ในแอปเอง → ซ่อนปุ่มลอย
+        // ไมค์ที่ระบบพักไว้ตอนบริการถูกเปิดจากเบื้องหลัง (Android 12+) → แอปขึ้นจอแล้ว เปิดตัวอัดเสียงใหม่ให้ฟังต่อ
+        worker.execute { try { App.py(this).getModule("android_main").callAttr("app_foreground") } catch (_: Throwable) {} }
+        Floaty.pause()                       // อยู่ในแอปเอง → ซ่อนปุ่มลอย
         refreshTiles()
         // ไม่ตรวจอัปเดตจาก GitHub เองแล้ว (เอากล่อง "อัปเดตแอป" ออกตามที่ผู้ใช้ขอ — ติดตั้ง APK ใหม่ทับเองได้)
         list.postDelayed({
@@ -683,6 +685,8 @@ class MainActivity : Activity() {
     private var enrollStarted = 0L
 
     private fun voiceEnrolled() = java.io.File(filesDir, "data/voiceprint.json").exists()
+    /** เคยลงทะเบียนเสียงด้วยไมค์อีกโหมดไว้ (เพิ่งเปลี่ยนโหมดไมค์) */
+    private fun micChanged() = listOf("raw", "clean1").any { java.io.File(filesDir, "data/voiceprint.$it.json").exists() }
     private fun gateOn() = (Env.load(this)["REQUIRE_VOICE_ENROLL"] ?: "1").trim().lowercase() !in setOf("0", "false", "off", "no")
 
     /** ยังไม่มีลายเสียง → แสดงหน้าบังคับลงทะเบียน (ปิดไม่ได้ จนกว่าจะลงทะเบียนสำเร็จ หรือออกจากแอป) */
@@ -705,7 +709,8 @@ class MainActivity : Activity() {
         return Popups.panel(a, "🎙️", if (again) "ลงทะเบียนเสียงใหม่" else "ลงทะเบียนเสียงก่อนใช้งาน") { card, d ->
             card.addView(Ui.text(a, "ผู้ช่วยจะรับคำสั่งเฉพาะเสียงของคุณเท่านั้น\n" +
                 "กดเริ่ม แล้วพูดตามประโยคที่ขึ้นบนจอ 6 ประโยค ด้วยเสียงปกติ ในที่เงียบ (ประมาณ 1 นาที)" +
-                (if (again) "\nลายเสียงเดิมจะถูกแทนที่เมื่อลงทะเบียนสำเร็จ" else ""),
+                (if (again) "\nลายเสียงเดิมจะถูกแทนที่เมื่อลงทะเบียนสำเร็จ" else "") +
+                (if (!again && micChanged()) "\n\n🎙️ ปรับไมค์ให้ชัดขึ้นแล้ว (ตัดเสียงรบกวน + พูดแทรกได้) — ลายเสียงเดิมใช้กับไมค์ใหม่ไม่ได้ ลงทะเบียนใหม่ครั้งเดียว" else ""),
                 15f, false, Ui.TEXT).apply { gravity = Gravity.CENTER }, Ui.lpm(a, b = 14))
             card.addView(Ui.button(a, "🎙️ เริ่มลงทะเบียนเสียง", true) {
                 d.dismiss()

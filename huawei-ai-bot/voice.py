@@ -1014,6 +1014,26 @@ def ack(text=None):
 _current = {"proc": None}
 
 
+DUCK_VOLUME = 0.15
+
+
+def can_duck():
+    """ลดเสียงบอทระหว่างพูดได้ไหม (ตัวเล่นเสียงของแอปเท่านั้น)"""
+    return not config.MOCK_PHONE and _player() == "app"
+
+
+def duck(on):
+    """ลดเสียงที่กำลังพูดลงชั่วคราว (ฟังว่าผู้ใช้พูดแทรกอะไร) / คืนความดังเดิม — แอปเท่านั้น"""
+    if not can_duck():
+        return False
+    try:
+        import android_shim
+        android_shim.bridge().playVolume(DUCK_VOLUME if on else 1.0)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def stop_playing():
     """หยุดเสียงที่กำลังพูดอยู่ทันที (ใช้ตอนผู้ใช้พูดแทรก)"""
     _current["cancel_at"] = time.time()
