@@ -23,6 +23,29 @@ def bridge():
     return B
 
 
+_net = {"t": 0.0, "up": True}
+
+
+def online(max_age=3.0):
+    """แท็บเล็ตต่อเน็ตอยู่ไหม (MatePad มีแต่ Wi-Fi — หลุดตอนพักจอ/ออกนอกระยะบ่อย)
+    ถามระบบ Android (แคช max_age วิ) · นอกแอป/โหมดทดสอบ/ถามไม่ได้ = ถือว่ามีเน็ต (ไม่ขวางการทำงาน)"""
+    import config
+    if not config.ANDROID_APP or config.MOCK_PHONE:
+        return True
+    now = time.time()
+    if now - _net["t"] < max_age:
+        return _net["up"]
+    try:
+        up = bool(bridge().netUp())
+    except Exception:  # noqa: BLE001
+        up = True
+    _net["t"], _net["up"] = now, up
+    return up
+
+
+OFFLINE_MSG = "📶 แท็บเล็ตไม่ได้ต่อเน็ต (Wi-Fi หลุด) — ต่อ Wi-Fi แล้วสั่งใหม่อีกครั้งนะครับ"
+
+
 NOT_READY = ("ERROR: ยังไม่ได้เปิดสิทธิ์ 'คุมหน้าจอ' ของแอปผู้ช่วย — เปิดแอป → 🔐 สิทธิ์ → คุมหน้าจอ (Accessibility) "
              "→ เลือก 'JARVIS — ควบคุมหน้าจอ' → เปิด")
 

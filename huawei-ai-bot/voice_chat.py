@@ -855,12 +855,35 @@ def _tell_stt_error(e, every=120):
         return False
     _STT_WARN[0] = now
     msg = "🎙️ ได้ยินแต่ถอดเสียงไม่ได้: " + str(e)[:160]
-    if not any(voice._READY[k]() for k in ("gemini", "groq", "cloudflare", "nano")):
+    if "Wi-Fi" in str(e):                              # เน็ตหลุด → บอกตรงๆ ไม่ต้องแนะนำเรื่องคีย์/คอม
+        msg = str(e)[:200]
+    elif not any(voice._READY[k]() for k in ("gemini", "groq", "cloudflare", "nano")):
         msg += "\nเช็คว่าเปิด Whisper บนคอมอยู่ หรือใส่คีย์ Groq (ฟรี) เป็นตัวสำรอง"
     try:
         ui.done(msg)
     except Exception:  # noqa: BLE001
         pass
+    return True
+
+
+NET_NOTE_EVERY = 60.0
+_NET_NOTE = [0.0]
+
+
+def _offline_gate():
+    """Wi-Fi หลุด → ไม่ส่งเสียงไปถอด (ตัวถอดเสียงทุกตัวใช้เน็ต) · บอกบนแถบ/log ไม่เกิน 1 ครั้งต่อนาที
+    คืน True = ข้ามเสียงรอบนี้"""
+    import android_shim
+    if android_shim.online():
+        return False
+    now = time.time()
+    if now - _NET_NOTE[0] >= NET_NOTE_EVERY:
+        _NET_NOTE[0] = now
+        log("📶 Wi-Fi หลุด — ฟังคำสั่งไม่ได้จนกว่าจะต่อเน็ต")
+        try:
+            ui.done(android_shim.OFFLINE_MSG)
+        except Exception:  # noqa: BLE001
+            pass
     return True
 
 
@@ -932,6 +955,8 @@ def wake_loop(ctx):
             now = time.time()
             recent = [t for t in recent if now - t < 60]
             if len(recent) >= 20:                     # กันใช้โควตาเกิน (สูงสุด 20 ครั้ง/นาที)
+                continue
+            if _offline_gate():                       # Wi-Fi หลุด → ไม่ไล่ลองถอดเสียงจนหมดเวลา
                 continue
             recent.append(now)
             always = always_listen()

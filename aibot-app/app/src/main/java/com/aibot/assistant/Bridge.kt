@@ -1064,6 +1064,14 @@ object Bridge {
         main.postDelayed({ Process.killProcess(Process.myPid()) }, 400)
     }
 
+    /** มีเน็ตไหม (MatePad มีแต่ Wi-Fi — หลุดตอนพักจอ/ออกนอกระยะ) · ไม่ใช้ VALIDATED เพราะตัวตรวจของ Huawei อาจรายงานผิด
+     *  ถามระบบไม่ได้ = ถือว่ามี (ไม่ขวางการทำงาน) */
+    @JvmStatic fun netUp(): Boolean = try {
+        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    } catch (_: Exception) { true }
+
     @JvmStatic fun ignoringBattery(): Boolean =
         (app.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(app.packageName)
 

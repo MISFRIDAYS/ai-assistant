@@ -107,6 +107,7 @@ object Floaty {
             y = p.getInt("float_y", h / 3)
         }
         clamp(c, lp, size, snap = true)              // ตำแหน่งเก่าที่หลุดจอ → ดึงกลับเข้าจอ
+        lastScreen = screen(c)
         var dx = 0f; var dy = 0f; var sx = 0; var sy = 0; var moved = false
         b.setOnTouchListener { _, e ->
             when (e.action) {
@@ -196,9 +197,46 @@ object Floaty {
         val lp = bubbleLp
         if (b != null && lp != null) {
             clamp(c, lp, lp.width, snap = true)
+            lastScreen = screen(c)
             try { wm?.updateViewLayout(b, lp) } catch (_: Exception) {}
         }
         Unit
+    }
+
+    // ---------------------------------------------------------------- หมุนจอ / แบ่งจอ (แท็บเล็ต)
+    private var lastScreen: Pair<Int, Int>? = null      // ขนาดจอตอนวางปุ่มครั้งล่าสุด
+
+    /** จอเปลี่ยนขนาด (หมุนจอ / แบ่งจอ / ต่อคีย์บอร์ด) → ปุ่มลอยอยู่ฝั่งเดิม ความสูงตามสัดส่วน ไม่หลุดขอบ
+     *  แผงพิมพ์และแถบ JARVIS ย้ายตาม (รอระบบหมุนเสร็จสักครู่ ขนาดหน้าต่างจะได้เป็นค่าใหม่) */
+    fun onScreenChanged(ctx: Context) {
+        main.removeCallbacks(relayout)
+        relayoutCtx = ctx.applicationContext
+        main.postDelayed(relayout, 250)
+    }
+
+    private var relayoutCtx: Context? = null
+    private val relayout = Runnable {
+        val c = relayoutCtx ?: return@Runnable
+        val b = bubble; val lp = bubbleLp
+        if (b != null && lp != null) {
+            val (w, h) = screen(c)
+            val (ow, oh) = lastScreen ?: (w to h)
+            val size = lp.width
+            lp.x = if (lp.x + size / 2 > ow / 2) w - size else 0          // ฝั่งเดิม (ขวา/ซ้าย)
+            if (oh > 0) lp.y = (lp.y.toLong() * h / oh).toInt()           // ความสูงตามสัดส่วนจอใหม่
+            clamp(c, lp, size, snap = true)
+            lastScreen = w to h
+            try { wm?.updateViewLayout(b, lp) } catch (_: Exception) {}
+            c.getSharedPreferences("app", Context.MODE_PRIVATE).edit()
+                .putInt("float_x", lp.x).putInt("float_y", lp.y).apply()
+        }
+        panel?.let { p ->
+            (p.layoutParams as? WindowManager.LayoutParams)?.let { pl ->
+                placePanel(c, pl)
+                try { wm?.updateViewLayout(p, pl) } catch (_: Exception) {}
+            }
+        }
+        JarvisBar.follow()
     }
 
     private fun togglePanel(c: Context) { if (panel != null) closePanel() else openPanel(c) }
@@ -222,8 +260,17 @@ object Floaty {
         App.py(c).getModule("android_main").callAttr("mic_enabled").toBoolean().also { lastMic = it }
     } catch (_: Throwable) { lastMic }
 
+    /** วางแผงพิมพ์ใต้ปุ่มลอย ฝั่งเดียวกับปุ่ม — ใช้ขนาดหน้าต่างจริง (หมุนจอ/แบ่งจอบนแท็บเล็ตก็ไม่ล้นจอ) */
+    private fun placePanel(c: Context, lp: WindowManager.LayoutParams) {
+        val (sw, sh) = screen(c)
+        val w = (sw * 0.42).toInt().coerceIn(Ui.dp(c, 300), Ui.dp(c, 460)).coerceAtMost(sw - Ui.dp(c, 16))
+        lp.width = w
+        val bl = bubbleLp
+        lp.x = if (bl != null && bl.x > sw / 2) (bl.x - w + Ui.dp(c, 58)).coerceAtLeast(0) else (bl?.x ?: 0)
+        lp.y = ((bl?.y ?: 200) + Ui.dp(c, 64)).coerceAtMost(sh / 2)
+    }
+
     private fun openPanel(c: Context) {
-        val w = (c.resources.displayMetrics.widthPixels * 0.42).toInt().coerceIn(Ui.dp(c, 300), Ui.dp(c, 460))
         val card = Ui.card(c, 12, 20).apply { elevation = Ui.dpf(c, 12f) }
         // หัว: ชื่อ · ไมค์ · เปิดแอป · ปิด
         val head = Ui.row(c)
@@ -280,14 +327,11 @@ object Floaty {
             Ui.lpm(c, w = ViewGroup.LayoutParams.WRAP_CONTENT, s = 6))
         card.addView(bar, Ui.lpm(c, t = 8))
 
-        val lp = WindowManager.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT, type(),
+        val lp = WindowManager.LayoutParams(Ui.dp(c, 300), ViewGroup.LayoutParams.WRAP_CONTENT, type(),
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
-            val bl = bubbleLp
-            val sw = c.resources.displayMetrics.widthPixels
-            x = if (bl != null && bl.x > sw / 2) (bl.x - w + Ui.dp(c, 58)).coerceAtLeast(0) else (bl?.x ?: 0)
-            y = ((bl?.y ?: 200) + Ui.dp(c, 64)).coerceAtMost(c.resources.displayMetrics.heightPixels / 2)
+            placePanel(c, this)
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
         }

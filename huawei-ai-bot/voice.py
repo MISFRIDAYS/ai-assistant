@@ -537,6 +537,12 @@ def transcribe(path, wake=False):
     wake=True: กำลังรอคำปลุก → จำกัดการใช้ตัวที่เสียเงิน"""
     if config.MOCK_PHONE:
         return "ทดสอบ"
+    import android_shim
+    if not android_shim.online():                     # Wi-Fi หลุด → ทุกตัวถอดเสียงต้องใช้เน็ต ไม่ต้องไล่ลองจนหมดเวลา
+        _last["why"] = "Wi-Fi หลุด"
+        if wake:
+            return ""
+        raise VoiceError(android_shim.OFFLINE_MSG)
     chain = stt_chain()
     if not chain:
         raise VoiceError("ยังไม่มีตัวแปลงเสียงเป็นข้อความ — ⚙️ ตั้งค่า → 🎤 เสียง → เลือก Cloudflare (ฟรี) "

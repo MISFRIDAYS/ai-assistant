@@ -26,13 +26,13 @@ abstract class PageActivity : Activity() {
 
     protected fun page(title: String, subtitle: String) {
         Ui.statusBar(this)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = Ui.pageBg() }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(Ui.header(this, title, subtitle))
         val sv = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
         box = Ui.col(this, 16)
         sv.addView(box)
         root.addView(sv, Ui.lp(h = 0, weight = 1f))
-        setContentView(root)
+        setContentView(Ui.centered(this, root))           // แท็บเล็ตแนวนอน: เนื้อหาอยู่กลางจอ ไม่ยืดเต็มจอ
     }
 
     protected fun section(t: String) {
@@ -43,16 +43,53 @@ abstract class PageActivity : Activity() {
 /** ตั้งค่าสิทธิ์ทีละข้อ (การ์ด + แถบความคืบหน้า) */
 class SetupActivity : PageActivity() {
     private var n = 0
+    private val huawei = (Build.MANUFACTURER ?: "").lowercase().let { "huawei" in it || "honor" in it }
+    private var askDone: String? = null          // ข้อที่เพิ่งพาไปตั้งค่า (ระบบไม่ให้อ่านค่า) → กลับมาแล้วถามว่าตั้งเสร็จหรือยัง
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        if (Env.tester(this)) page("สิทธิ์ของผู้ช่วย", "เปิด 3 ข้อนี้ แล้วเริ่มใช้งานได้เลย")
+        if (Env.tester(this)) page("สิทธิ์ของผู้ช่วย", "เปิด ${if (huawei) 5 else 3} ข้อนี้ แล้วเริ่มใช้งานได้เลย")
         else page("สิทธิ์ของผู้ช่วย", "เปิดให้ครบ ผู้ช่วยจะทำงานแทนได้ทุกอย่าง")
     }
 
     override fun onResume() {
         super.onResume()
         render()
+        val k = askDone
+        if (k != null) { askDone = null; confirmDone(k) }
+    }
+
+    private fun hwOk(k: String) = getSharedPreferences("app", MODE_PRIVATE).getBoolean(k, false)
+
+    /** ข้อที่แอปตรวจเองไม่ได้ (ตั้งค่าเฉพาะของ Huawei) → ให้ผู้ใช้ยืนยันว่าตั้งแล้ว */
+    private fun confirmDone(k: String) {
+        try {
+            Popups.choose(this, "✅", "ตั้งเสร็จแล้วหรือยัง?",
+                "ระบบไม่ให้แอปตรวจข้อนี้เอง — ถ้าตั้งครบตามที่บอกแล้ว กด 'ตั้งแล้ว'", listOf(
+                    "ตั้งแล้ว" to { getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean(k, true).apply(); render() },
+                    "ยังไม่ได้ตั้ง" to {}))
+        } catch (e: Exception) { Bridge.log("setup confirm: $e") }
+    }
+
+    private fun hwPage(cls: String) = Intent().setComponent(android.content.ComponentName("com.huawei.systemmanager", cls))
+
+    /** ตั้งค่าเฉพาะ Huawei/HarmonyOS (MatePad 11.5): กันระบบปิดแอป + Wi-Fi ไม่ตัดตอนพักจอ */
+    private fun huaweiItems() {
+        item(hwOk("hw_launch_ok"), "🚀", "การเปิดแอป (Huawei) — กันระบบปิดแอป",
+            "HarmonyOS ปิดแอปเบื้องหลังเองแม้ตั้งแบตเตอรี่แล้ว — หน้าถัดไปหา JARVIS → ปิด 'จัดการอัตโนมัติ' → " +
+                "เปิดให้ครบ 3 ข้อ: เปิดอัตโนมัติ · เปิดโดยแอปอื่น · ทำงานเบื้องหลัง\n" +
+                "แล้วเปิดหน้าแอปล่าสุด → ปัดการ์ด JARVIS ลง เพื่อล็อกไว้ไม่ให้ถูกล้าง") {
+            if (openFirst(hwPage("com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+                    hwPage("com.huawei.systemmanager.optimize.process.ProtectActivity"),
+                    hwPage("com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"),
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri()))) askDone = "hw_launch_ok"
+        }
+        item(hwOk("hw_wifi_ok"), "📶", "Wi-Fi ไม่ตัดตอนพักหน้าจอ",
+            "MatePad มีแต่ Wi-Fi — ถ้าเน็ตตัดตอนจอดับ ผู้ช่วยจะฟัง/ตอบไม่ได้\n" +
+                "หน้าถัดไป (แบตเตอรี่) → การตั้งค่าแบตเตอรี่เพิ่มเติม → 'คงการเชื่อมต่อขณะอุปกรณ์อยู่ในโหมดพัก' → เปิด\n" +
+                "(ชื่อเมนูอาจต่างเล็กน้อยตามเวอร์ชัน HarmonyOS)") {
+            if (openFirst(Intent(Intent.ACTION_POWER_USAGE_SUMMARY), Intent(Settings.ACTION_SETTINGS))) askDone = "hw_wifi_ok"
+        }
     }
 
     /** แอปนี้ถูกตั้งเป็นผู้ช่วยหลัก (ASSIST) ของเครื่องแล้วหรือยัง */
@@ -60,11 +97,12 @@ class SetupActivity : PageActivity() {
         (Settings.Secure.getString(contentResolver, "assistant") ?: "").startsWith("$packageName/")
     } catch (_: Exception) { false }
 
-    /** เปิดหน้าตั้งค่าตัวแรกที่เครื่องนี้มี (แต่ละยี่ห้อมีเมนูไม่เหมือนกัน) */
-    private fun openFirst(vararg intents: Intent) {
+    /** เปิดหน้าตั้งค่าตัวแรกที่เครื่องนี้มี (แต่ละยี่ห้อมีเมนูไม่เหมือนกัน) · false = ไม่มีหน้าไหนเปิดได้ */
+    private fun openFirst(vararg intents: Intent): Boolean {
         for (i in intents) {
-            try { startActivity(i); return } catch (_: Exception) { }
+            try { startActivity(i); return true } catch (_: Exception) { }
         }
+        return false
     }
 
     private fun item(ok: Boolean, emoji: String, title: String, desc: String, action: () -> Unit) {
@@ -104,7 +142,7 @@ class SetupActivity : PageActivity() {
         val m = (Build.MANUFACTURER ?: "").lowercase()
         return when {
             "huawei" in m || "honor" in m ->
-                "Huawei: ตั้งค่า > แบตเตอรี่ > การเปิดแอป > JARVIS → ปิดจัดการอัตโนมัติ เปิดทั้ง 3 ข้อ"
+                "Huawei: กดปุ่มด้านล่าง → อนุญาต (ไม่จำกัดการทำงานเบื้องหลัง) · แล้วตั้ง 'การเปิดแอป' ในการ์ด 🚀 ถัดไปด้วย"
             "samsung" in m ->
                 "Samsung: ข้อมูลแอป JARVIS > แบตเตอรี่ > ไม่จำกัด · และ ตั้งค่า > การดูแลอุปกรณ์ > แบตเตอรี่ > " +
                     "การจำกัดการใช้งานเบื้องหลัง > แอปที่ไม่หลับ > เพิ่ม JARVIS"
@@ -142,10 +180,11 @@ class SetupActivity : PageActivity() {
             Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS)
         val loc = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         val tester = Env.tester(this)       // รุ่นผู้ทดลอง: เหลือเฉพาะสิทธิ์ที่จำเป็นจริง
-        val checks = if (tester) listOf(s.optBoolean("a11y"), runtimeOk(*basic.toTypedArray()), s.optBoolean("battery_opt"))
+        val hw = if (huawei) listOf(hwOk("hw_launch_ok"), hwOk("hw_wifi_ok")) else emptyList()
+        val checks = (if (tester) listOf(s.optBoolean("a11y"), runtimeOk(*basic.toTypedArray()), s.optBoolean("battery_opt"))
         else listOf(s.optBoolean("a11y"), s.optBoolean("notif"), runtimeOk(*basic.toTypedArray()),
             s.optBoolean("files"), s.optBoolean("write_settings"), s.optBoolean("dnd"), s.optBoolean("battery_opt"),
-            Settings.canDrawOverlays(this))
+            Settings.canDrawOverlays(this))) + hw
         val done = checks.count { it }
 
         // ความคืบหน้า
@@ -178,6 +217,7 @@ class SetupActivity : PageActivity() {
         item(s.optBoolean("battery_opt"), "🔋", "ไม่ให้ระบบปิดแอป", batteryHint()) {
             open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri()))
         }
+        if (huawei) huaweiItems()
         if (tester) {
             box.addView(Ui.button(this, "เสร็จแล้ว กลับหน้าแชท ✨", true) { finish() }, Ui.lpm(this, t = 16, b = 24))
             return

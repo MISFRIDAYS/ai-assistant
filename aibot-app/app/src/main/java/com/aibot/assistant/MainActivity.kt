@@ -69,7 +69,7 @@ class MainActivity : Activity() {
         super.onCreate(b)
         Env.seedTester(this)                  // รุ่นผู้ทดลอง: ตั้งค่า + คีย์มาให้แล้ว (ก่อนบอทเริ่ม)
         Ui.statusBar(this)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = Ui.pageBg() }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content = FrameLayout(this)
         root.addView(content, Ui.lp(h = 0, weight = 1f))
         pages["home"] = buildHome()
@@ -80,7 +80,7 @@ class MainActivity : Activity() {
         nav = buildNav()
         root.addView(nav)
         val top = FrameLayout(this)
-        top.addView(root)
+        top.addView(Ui.centered(this, root))            // แท็บเล็ตแนวนอน: คอลัมน์กลางจอ (หน้าฟังเสียงยังเต็มจอ)
         listenView = buildListen()
         top.addView(listenView)
         setContentView(top)
@@ -642,6 +642,14 @@ class MainActivity : Activity() {
         input.setOnEditorActionListener { _, id, _ ->
             if (id == EditorInfo.IME_ACTION_SEND) { micBtn.performClick(); true } else false
         }
+        // คีย์บอร์ดจริง (Smart Keyboard ของ MatePad): Enter = ส่ง · Shift+Enter = ขึ้นบรรทัดใหม่
+        // คีย์บอร์ดบนจอทำงานเหมือนเดิม (ไม่ใช่ปุ่มจากอุปกรณ์จริง)
+        input.setOnKeyListener { _, code, ev ->
+            val enter = code == android.view.KeyEvent.KEYCODE_ENTER || code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+            if (!enter || ev.isShiftPressed || ev.deviceId == android.view.KeyCharacterMap.VIRTUAL_KEYBOARD) return@setOnKeyListener false
+            if (ev.action == android.view.KeyEvent.ACTION_UP && input.text.isNotBlank()) micBtn.performClick()
+            true
+        }
         micHost.addView(micBtn, FrameLayout.LayoutParams(Ui.dp(a, 52), Ui.dp(a, 52), Gravity.CENTER))
         bar.addView(micHost, LinearLayout.LayoutParams(Ui.dp(a, 58), Ui.dp(a, 58)))
         return bar
@@ -805,7 +813,7 @@ class MainActivity : Activity() {
                 Thread { Bridge.openFile(path, "image/*") }.start()
             }
         }
-        val w = (resources.displayMetrics.widthPixels * 0.55).toInt()
+        val w = (Ui.contentW(this) * 0.55).toInt()
         wrap.addView(iv, LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             gravity = if (user) Gravity.END else Gravity.START; if (!user) marginStart = Ui.dp(a, 46)
         })
@@ -882,7 +890,7 @@ class MainActivity : Activity() {
             }
             line.addView(av, LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 44)).apply { marginEnd = Ui.dp(a, 8) })
         }
-        val maxW = (resources.displayMetrics.widthPixels * 0.78).toInt()
+        val maxW = (Ui.contentW(this) * 0.78).toInt()
         tv.maxWidth = maxW
         line.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         wrap.addView(line, Ui.lp())

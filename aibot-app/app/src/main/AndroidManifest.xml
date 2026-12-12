@@ -61,6 +61,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -75,8 +76,7 @@
             android:name=".VisionActivity"
             android:exported="false"
             android:launchMode="singleTop"
-            android:screenOrientation="nosensor"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
         <activity android:name=".ChatHistoryActivity" android:exported="false" />
         <activity android:name=".AutoReplyActivity" android:exported="false" />

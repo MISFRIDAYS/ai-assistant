@@ -65,6 +65,22 @@ object Ui {
     fun dp(c: Context, v: Int): Int = (v * c.resources.displayMetrics.density).toInt()
     fun dpf(c: Context, v: Float): Float = v * c.resources.displayMetrics.density
 
+    // ---------------------------------------------------------------- แท็บเล็ต (MatePad 11.5 แนวนอนกว้าง 2456px)
+    /** เนื้อหากว้างไม่เกินนี้ — จอแนวนอนไม่ยืดเต็มจอ อ่านง่าย (แนวตั้งแทบเต็มจอเหมือนเดิม) */
+    const val MAX_W_DP = 900
+
+    /** ความกว้างของคอลัมน์เนื้อหาตอนนี้ (px) — ใช้แทน widthPixels เวลาคิดขนาดบับเบิล/รูป */
+    fun contentW(c: Context): Int = minOf(c.resources.displayMetrics.widthPixels, dp(c, MAX_W_DP))
+
+    /** ห่อ v ให้กว้างไม่เกิน MAX_W_DP วางกลางจอ · พื้นหลังเต็มจอ */
+    fun centered(c: Context, v: View): FrameLayout = FrameLayout(c).apply {
+        background = pageBg()
+        val col = MaxWidth(c, dp(c, MAX_W_DP))
+        col.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+            Gravity.CENTER_HORIZONTAL))
+    }
+
     // ---------------------------------------------------------------- พื้นหลัง
     fun round(color: Int, r: Float, stroke: Int = 0, strokeW: Int = 2): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = r; if (stroke != 0) setStroke(strokeW, stroke) }
@@ -406,6 +422,15 @@ object Ui {
         r.addView(tt, lp(0, weight = 1f))
         h.addView(r)
         return h
+    }
+}
+
+/** กล่องจำกัดความกว้าง: พื้นที่กว้างกว่า max → กว้างเท่า max (ให้ layout_gravity ของแม่จัดกลาง) */
+class MaxWidth(c: Context, private val max: Int) : FrameLayout(c) {
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val ws = if (View.MeasureSpec.getSize(widthSpec) > max)
+            View.MeasureSpec.makeMeasureSpec(max, View.MeasureSpec.EXACTLY) else widthSpec
+        super.onMeasure(ws, heightSpec)
     }
 }
 

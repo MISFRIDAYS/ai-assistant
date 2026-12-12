@@ -39,7 +39,8 @@ import kotlin.math.max
 /**
  * "จาร์วิส ดูนี่หน่อย": หน้ากล้องสดของผู้ช่วย — ผู้ใช้เห็นสิ่งที่ผู้ช่วยเห็น
  * Python ขอภาพล่าสุดจากพรีวิว (ไม่ต้องเปิดกล้องใหม่ทุกครั้ง) แล้วให้ AI ดูว่าคืออะไร → ถามว่าจะให้ช่วยอะไร
- * ล็อกจอตามแนวปกติของเครื่อง (แท็บเล็ต = แนวนอน) ภาพพรีวิวจึงตั้งตรงเสมอโดยไม่ต้องหมุนเอง
+ * หมุนจอตามเครื่อง (แท็บเล็ตถือได้ทั้งแนวตั้ง/แนวนอน) → fit() หมุนภาพพรีวิวให้ตั้งตรงตามมุมจอ
+ * ไม่สร้างหน้าใหม่ตอนหมุน (configChanges) กล้องจึงไม่ปิด/เปิดซ้ำ
  */
 class VisionActivity : Activity() {
     companion object {
@@ -110,6 +111,13 @@ class VisionActivity : Activity() {
     private var session: CameraCaptureSession? = null
     private var bufSize = Size(1280, 720)
     private var sensorDeg = 0
+    private var fitDeg = -1                                      // มุมจอตอน fit() ครั้งล่าสุด
+    // พลิกจอ 180° ไม่มี config change/ขนาดไม่เปลี่ยน → ฟังการเปลี่ยนมุมจอเอง
+    private val displays = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) { if (displayDeg() != fitDeg) fit() }
+    }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -168,11 +176,15 @@ class VisionActivity : Activity() {
     // หยุดกล้องตอน "ไม่เห็นหน้าจอนี้แล้ว" เท่านั้น — แผงผู้ช่วยโปร่งใสที่เด้งทับ (onPause) ยังให้ดูต่อได้
     override fun onStart() {
         super.onStart()
+        try { (getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager).registerDisplayListener(displays, main) }
+        catch (_: Exception) {}
         if (device == null && texture.isAvailable) start()
     }
 
     override fun onStop() {
         super.onStop()
+        try { (getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager).unregisterDisplayListener(displays) }
+        catch (_: Exception) {}
         stop()
     }
 
@@ -278,17 +290,35 @@ class VisionActivity : Activity() {
         }
     }
 
-    /** ภาพเต็มจอแบบไม่ยืด (ครอปขอบ) — จอล็อกแนวปกติของเครื่อง ระบบหมุนภาพตามเซนเซอร์ให้แล้ว */
+    /** มุมจอตอนนี้ (0/90/180/270) */
+    private fun displayDeg(): Int {
+        val r = try {
+            if (android.os.Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0
+            else @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation
+        } catch (_: Exception) { 0 }
+        return when (r) { Surface.ROTATION_90 -> 90; Surface.ROTATION_180 -> 180; Surface.ROTATION_270 -> 270; else -> 0 }
+    }
+
+    /** ภาพเต็มจอแบบไม่ยืด (ครอปขอบ) + ตั้งตรงทุกมุมจอ
+     *  ระบบหมุนภาพตามเซนเซอร์ให้ตรงกับ "แนวปกติของเครื่อง" แล้ว → เราหมุนกลับตามมุมจอที่ผู้ใช้ถืออยู่อีกที
+     *  (สูตรเดียวกับตัวอย่าง Camera2 ของ Android · มุมจอ 0 = ผลเหมือนเดิมทุกประการ) */
     private fun fit() {
         val vw = texture.width.toFloat(); val vh = texture.height.toFloat()
         if (vw <= 0 || vh <= 0) return
         val swap = sensorDeg % 180 != 0
-        val bw = (if (swap) bufSize.height else bufSize.width).toFloat()
+        val bw = (if (swap) bufSize.height else bufSize.width).toFloat()      // ขนาดภาพเมื่อถือแนวปกติของเครื่อง
         val bh = (if (swap) bufSize.width else bufSize.height).toFloat()
-        val ba = bw / bh; val va = vw / vh
+        val rot = displayDeg()
+        val cx = vw / 2; val cy = vh / 2
         val m = Matrix()
-        if (ba > va) m.setScale(ba / va, 1f, vw / 2, vh / 2) else m.setScale(1f, va / ba, vw / 2, vh / 2)
+        m.setScale(bw / vw, bh / vh, cx, cy)                 // คืนสัดส่วนจริง (TextureView ยืดภาพเต็มกรอบไว้)
+        if (rot != 0) m.postRotate(-rot.toFloat(), cx, cy)   // หมุนกลับตามมุมจอ
+        val rw = if (rot % 180 != 0) bh else bw
+        val rh = if (rot % 180 != 0) bw else bh
+        val s = max(vw / rw, vh / rh)                        // ขยายให้เต็มจอ (ครอปขอบ ไม่ยืด)
+        m.postScale(s, s, cx, cy)
         texture.setTransform(m)
+        fitDeg = rot
     }
 
     private fun stop() {

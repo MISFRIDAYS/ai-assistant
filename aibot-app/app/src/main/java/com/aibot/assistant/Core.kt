@@ -57,6 +57,11 @@ class App : Application() {
             override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
             override fun onActivityDestroyed(a: android.app.Activity) {}
         })
+        // หมุนจอ / แบ่งจอ / ต่อคีย์บอร์ดของแท็บเล็ต → ปุ่มลอย แผงพิมพ์ และแถบ JARVIS ย้ายให้อยู่ในจอเสมอ
+        registerComponentCallbacks(object : android.content.ComponentCallbacks {
+            override fun onConfigurationChanged(cfg: android.content.res.Configuration) { Floaty.onScreenChanged(this@App) }
+            @Deprecated("Deprecated in Java") override fun onLowMemory() {}
+        })
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_RUN, "ผู้ช่วยทำงานอยู่", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(CH_ASK, "ขออนุญาต / คำถาม", NotificationManager.IMPORTANCE_HIGH))

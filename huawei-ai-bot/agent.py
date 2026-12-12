@@ -758,6 +758,12 @@ def _summarize(history, tools, on_text=None):
 
 def chat(chat_id, user_content, ctx, on_text=None):
     """รับข้อความผู้ใช้ (str หรือ list ของ content blocks) แล้วคืนข้อความตอบกลับ"""
+    try:                                          # Wi-Fi หลุด → AI ทุกตัวต้องใช้เน็ต: บอกทันที ไม่ไล่ลองจนหมดเวลา
+        import android_shim
+        if not android_shim.online():
+            return android_shim.OFFLINE_MSG
+    except Exception:  # noqa: BLE001
+        pass
     with _locks_guard:
         lock = _locks.setdefault(chat_id, threading.Lock())
     # คำสั่งก่อนหน้ายังค้าง → รอได้ไม่เกิน 3 นาที แล้วทำคำสั่งใหม่เลย (ไม่ให้บอทเงียบทั้งแชท)
