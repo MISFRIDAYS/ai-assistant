@@ -155,18 +155,65 @@ object AssistantPanel {
     fun hideNow() { JarvisBar.hideNow() }
 }
 
-/** หน้าโปร่งใส: เรียกผู้ช่วยฟังคำสั่งทันที (จาก Quick Settings / แจ้งเตือน / ปุ่มไมค์บนแผง) แล้วปิดตัวเอง */
+/** หน้าโปร่งใส: เรียกผู้ช่วยฟังคำสั่งทันที (จาก Quick Settings / แจ้งเตือน / ปุ่มหูฟัง / ปุ่มผู้ช่วยของระบบ) แล้วปิดตัวเอง */
 class ListenActivity : Activity() {
+    companion object {
+        const val SRC = "src"
+        private const val REQ = "req"
+        private val pending = java.util.concurrent.atomic.AtomicLong(0)
+        /** คำสั่งเสียงจากระบบ: หูฟังกดค้าง (HFP) / กดค้างปุ่มเล่น-หยุด ตอนจอเปิด / ตอนล็อกจอ */
+        private val VOICE_ACTIONS = setOf(Intent.ACTION_VOICE_COMMAND,
+            android.speech.RecognizerIntent.ACTION_WEB_SEARCH,
+            android.speech.RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE)
+
+        /** เรียกฟังคำสั่งจากเบื้องหลัง (ปุ่มหูฟัง) — เปิดหน้านี้ก่อน (ได้สิทธิ์ไมค์แน่นอน)
+         *  ระบบไม่ยอมให้เปิดหน้าจากเบื้องหลังภายใน 1.5 วิ → ฟังจากบริการเบื้องหลังแทน (ไม่ทำซ้ำ 2 ทาง) */
+        fun start(c: Context, src: String) {
+            val token = SystemClock.elapsedRealtime()
+            pending.set(token)
+            try {
+                c.startActivity(Intent(c, ListenActivity::class.java).putExtra(SRC, src).putExtra(REQ, token)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            } catch (e: Exception) { Bridge.log("listen: $e") }
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (pending.compareAndSet(token, 0)) {
+                    Bridge.log("🎤 เปิดหน้าฟังไม่ได้ → ฟังจากเบื้องหลังแทน")
+                    listen(c.applicationContext, src)
+                }
+            }, 1500)
+        }
+
+        fun listen(c: Context, src: String) {
+            if (!Bridge.isEnabled()) Bridge.setEnabled(true)          // สั่งด้วยเสียงตอนปิดอยู่ = เปิดให้เลย
+            BotService.start(c)
+            Thread {
+                try { App.py(c).getModule("android_main").callAttr("panel_listen", src) } catch (e: Throwable) {
+                    Bridge.log("panel_listen: $e")
+                    AssistantPanel.update("error", "เริ่มฟังไม่ได้: ${e.message?.take(160)}")
+                }
+            }.start()
+        }
+    }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        if (!Bridge.isEnabled()) Bridge.setEnabled(true)          // สั่งด้วยเสียงตอนปิดอยู่ = เปิดให้เลย
-        BotService.start(this)
-        Thread {
-            try { App.py(this).getModule("android_main").callAttr("panel_listen") } catch (e: Throwable) {
-                Bridge.log("panel_listen: $e")
-                AssistantPanel.update("error", "เริ่มฟังไม่ได้: ${e.message?.take(160)}")
-            }
-        }.start()
+        val i = intent
+        val token = i?.getLongExtra(REQ, 0L) ?: 0L
+        if (token != 0L && !pending.compareAndSet(token, 0)) {     // ฟังจากเบื้องหลังไปแล้ว → ไม่เริ่มซ้ำ
+            finish(); overridePendingTransition(0, 0); return
+        }
+        val q = i?.getStringExtra(android.app.SearchManager.QUERY)?.trim().orEmpty()
+        if (i?.action == android.speech.RecognizerIntent.ACTION_WEB_SEARCH && q.isNotEmpty()) {
+            // แอปอื่นขอค้นเว็บพร้อมคำค้น (ไม่ใช่ปุ่มหูฟัง) → ส่งต่อให้เบราว์เซอร์ ไม่แย่งงาน
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=" +
+                    android.net.Uri.encode(q))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {}
+            finish(); return
+        }
+        var src = i?.getStringExtra(SRC).orEmpty()
+        if (src.isEmpty()) src = if (i?.action in VOICE_ACTIONS && Headset.connected(this)) "headset" else "assist"
+        listen(this, src)
         // อยู่บนจอสักครู่ให้ระบบนับว่าแอป "ใช้งานอยู่" (ได้สิทธิ์ไมค์) แล้วค่อยปิด
         Handler(Looper.getMainLooper()).postDelayed({ finish(); overridePendingTransition(0, 0) }, 700)
     }
@@ -176,7 +223,8 @@ class ListenActivity : Activity() {
 class AssistTile : TileService() {
     override fun onClick() {
         super.onClick()
-        val i = Intent(this, ListenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val i = Intent(this, ListenActivity::class.java).putExtra(ListenActivity.SRC, "tile")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (Build.VERSION.SDK_INT >= 34) {
             val pi = android.app.PendingIntent.getActivity(this, 9, i,
                 android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)

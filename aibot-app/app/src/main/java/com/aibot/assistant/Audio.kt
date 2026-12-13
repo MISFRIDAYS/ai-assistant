@@ -32,6 +32,9 @@ object Mic {
     private val effects = ArrayList<android.media.audiofx.AudioEffect>()
     @Volatile private var source = ""
     @Volatile private var fx = mapOf<String, Boolean>()
+    /** ฟังจากไหน: device = ไมค์แท็บเล็ต · headset = ไมค์หูฟังบลูทูธ (ช่วงสั่งงานที่เรียกจากปุ่มหูฟัง) */
+    @Volatile var route = "device"
+    @Volatile private var preferred: android.media.AudioDeviceInfo? = null
 
     /** ผูกตัวกรองที่เครื่องมี (ไม่มี = ข้าม) */
     private fun attachEffects(r: AudioRecord) {
@@ -69,7 +72,7 @@ object Mic {
         } catch (_: Throwable) {}
         return org.json.JSONObject().put("source", source).put("clean", clean).put("agc_on", agc)
             .put("ns", fx["ns"] == true).put("agc", fx["agc"] == true).put("aec", fx["aec"] == true)
-            .put("running", running).put("silenced", silenced).put("others", others).toString()
+            .put("running", running).put("silenced", silenced).put("others", others).put("route", route).toString()
     }
 
     @SuppressLint("MissingPermission")
@@ -90,6 +93,7 @@ object Mic {
             source = if (vc != null) "voice_communication" else "voice_recognition"
             val r = vc ?: open(MediaRecorder.AudioSource.VOICE_RECOGNITION)
             if (r == null) { lastError = "AudioRecord init failed"; return false }
+            preferred?.let { d -> try { r.setPreferredDevice(d) } catch (_: Exception) {} }   // ไมค์หูฟังบลูทูธ
             releaseEffects()
             if (clean) attachEffects(r) else fx = mapOf()
             r.startRecording()
@@ -120,6 +124,56 @@ object Mic {
             true
         } catch (e: Exception) {
             lastError = e.toString(); running = false; false
+        }
+    }
+
+    private fun btMic(t: Int) = t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+        t == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
+
+    /** สลับไปฟังจากไมค์หูฟังบลูทูธ (on) / กลับมาไมค์แท็บเล็ต (off) — คืน "" = สำเร็จ ไม่งั้นคืนเหตุผล
+     *  ตั้งเครื่องเป็นโหมดสื่อสาร → หูฟังเปิดไมค์ (แบบคุยโทร) และเสียงตอบของ JARVIS ออกทางหูฟังด้วย
+     *  ต้องเปิดตัวอัดเสียงใหม่หลังเรียก (ฝั่ง Python เรียก mic.restart()) ไมค์ถึงจะเปลี่ยนจริง */
+    @Suppress("DEPRECATION")
+    fun useHeadset(c: android.content.Context, on: Boolean): String {
+        val am = c.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+        if (!on) {
+            if (route != "headset") return ""
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice()
+                else { am.isBluetoothScoOn = false; am.stopBluetoothSco() }
+            } catch (_: Exception) {}
+            try { am.mode = android.media.AudioManager.MODE_NORMAL } catch (_: Exception) {}
+            route = "device"; preferred = null
+            Headset.claimLater()                            // ปุ่มหูฟังกลับมาเรียก JARVIS ได้ทันที
+            return ""
+        }
+        return try {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                val d = am.availableCommunicationDevices.firstOrNull { btMic(it.type) }
+                    ?: return "ไม่พบไมค์หูฟังบลูทูธ"
+                am.mode = android.media.AudioManager.MODE_IN_COMMUNICATION
+                if (!am.setCommunicationDevice(d)) {
+                    am.mode = android.media.AudioManager.MODE_NORMAL
+                    return "ระบบไม่ยอมสลับไปหูฟัง"
+                }
+                val end = android.os.SystemClock.elapsedRealtime() + 2500  // หูฟังเปิดไมค์ใช้เวลา ~1 วิ
+                while (am.communicationDevice?.id != d.id && android.os.SystemClock.elapsedRealtime() < end) Thread.sleep(100)
+                if (am.communicationDevice?.id != d.id) {
+                    am.clearCommunicationDevice(); am.mode = android.media.AudioManager.MODE_NORMAL
+                    return "หูฟังไม่เปิดไมค์ให้ (ลองกดอีกครั้ง)"
+                }
+            } else {
+                if (!am.isBluetoothScoAvailableOffCall) return "เครื่องนี้ใช้ไมค์หูฟังบลูทูธไม่ได้"
+                am.mode = android.media.AudioManager.MODE_IN_COMMUNICATION
+                am.startBluetoothSco(); am.isBluetoothScoOn = true
+                Thread.sleep(1500)
+            }
+            preferred = am.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS).firstOrNull { btMic(it.type) }
+            route = "headset"
+            ""
+        } catch (e: Exception) {
+            try { am.mode = android.media.AudioManager.MODE_NORMAL } catch (_: Exception) {}
+            "สลับไมค์ไม่ได้: $e"
         }
     }
 

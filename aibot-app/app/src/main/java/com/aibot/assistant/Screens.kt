@@ -674,6 +674,9 @@ class SettingsActivity : PageActivity() {
             }
             Unit
         })
+        vc.addView(switchRow("🎧 ปุ่มหูฟังบลูทูธเรียก JARVIS",
+            "กดปุ่มหูฟัง 1 ครั้ง (ตอนไม่มีเพลงเล่น) หรือกดค้าง → สั่งด้วยเสียงผ่านไมค์หูฟังได้เลย ไม่ต้องพูดคำปลุก",
+            Headset.enabled(this)) { _, on -> Headset.setEnabled(this, on) })
 
         // ---------------------------------------------------------------- การแสดงผล
         section("✨ การแสดงผล")

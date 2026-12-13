@@ -576,7 +576,7 @@ def listen_once():
     import voice_chat
     try:                                                   # ระบบรู้จำเสียงของเครื่อง (Google) ก่อน — แม่น ฟรี
         import google_stt
-        if Bridge.micAllowed():
+        if Bridge.micAllowed() and not voice_chat.HEADSET.is_set():   # ฟังผ่านหูฟัง → ใช้ไมค์ของแอปที่สลับแล้ว
             g = google_stt.listen(8.0, user_started=True)
             if g:
                 return g
@@ -621,25 +621,66 @@ def listen_once():
 
 
 _panel = threading.Lock()
+_panel_at = [0.0]
+PANEL_BOUNCE = 2.0          # กดซ้ำเร็วกว่านี้หลังเริ่มฟัง = ปุ่มเด้ง/หูฟังส่งซ้ำ → ไม่นับว่า "กดหยุด"
+_SRC_NAME = {"headset": "ปุ่มหูฟัง", "tile": "ไทล์", "notif": "แจ้งเตือน", "assist": "ปุ่มผู้ช่วยของระบบ"}
 
 
-def panel_listen():
-    """แผงผู้ช่วยแบบ Google Assistant (Quick Settings / แจ้งเตือน / ปุ่ม 🎤 บนแผง):
-    ฟัง → ตอบด้วยเสียง → ฟังต่อได้เลยโดยไม่ต้องเรียกชื่อ จนกว่าจะเงียบ"""
-    setup()
-    if not _panel.acquire(blocking=False):
+def _use_headset(on):
+    """สลับไปฟังจากไมค์หูฟังบลูทูธ / คืนไมค์แท็บเล็ต แล้วเปิดตัวอัดเสียงใหม่ให้เปลี่ยนไมค์จริง
+    คืน True เมื่อกำลังฟังผ่านหูฟัง"""
+    import voice_chat
+    try:
+        why = str(Bridge.micUseHeadset(bool(on)) or "")
+    except Exception as e:  # noqa: BLE001
+        why = f"สลับไมค์ไม่ได้: {e}"
+    if on and why:
+        log(f"🎧 ใช้ไมค์หูฟังไม่ได้ ({why}) — ฟังจากไมค์แท็บเล็ตแทน")
         return False
+    if on:
+        voice_chat.HEADSET.set()
+    else:
+        voice_chat.HEADSET.clear()
+    mic = voice_chat.MIC
+    if mic is not None and hasattr(mic, "restart"):
+        try:
+            mic.restart()
+        except Exception as e:  # noqa: BLE001
+            log("เปิดไมค์ใหม่ไม่ได้:", e)
+    log("🎧 ฟังผ่านไมค์หูฟัง" if on else "🎧 คืนไมค์แท็บเล็ตแล้ว")
+    return bool(on)
+
+
+def panel_listen(src=""):
+    """แผงผู้ช่วยแบบ Google Assistant (Quick Settings / แจ้งเตือน / ปุ่มหูฟัง / ปุ่ม 🎤 บนแผง):
+    ฟัง → ตอบด้วยเสียง → ฟังต่อได้เลยโดยไม่ต้องเรียกชื่อ จนกว่าจะเงียบ
+    src = ช่องทางที่เรียก · "headset" = ฟังผ่านไมค์หูฟังบลูทูธตลอดช่วงสั่งงาน
+    กดซ้ำระหว่างกำลังฟัง = จบช่วงสั่งงาน"""
+    setup()
+    src = str(src or "")
+    if not _panel.acquire(blocking=False):
+        if time.time() - _panel_at[0] >= PANEL_BOUNCE:
+            import voice_chat
+            voice_chat.stop_session()
+            log("⏹️ หยุดฟัง (กดซ้ำ)")
+        return False
+    _panel_at[0] = time.time()
 
     def run():
         import ui
         import voice_chat
         mic = None
+        headset = False
         try:
             ui.listening()
+            if src:
+                log(f"🎤 เริ่มฟัง ({_SRC_NAME.get(src, src)})")
             # ลูปคำปลุกห้ามปิดไมค์ระหว่างช่วงสั่งงาน (ฟังต่อได้จนเงียบ VOICE_SESSION_IDLE)
             voice_chat.hold_mic(int(getattr(_cfg(), "VOICE_SESSION_IDLE", 120)) + 60)
             mic = voice_chat.get_mic()
             mic.owner = threading.get_ident()
+            if src == "headset":
+                headset = _use_headset(True)
             try:
                 text = listen_once()
             except Exception as e:  # noqa: BLE001
@@ -658,6 +699,8 @@ def panel_listen():
             log("panel_listen:\n" + traceback.format_exc()[-1200:])
             Bridge.assistant("error", "เกิดข้อผิดพลาด ลองใหม่อีกครั้ง")
         finally:
+            if headset:
+                _use_headset(False)
             if mic is not None:
                 mic.owner = None
             ui.idle()

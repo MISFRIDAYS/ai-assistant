@@ -218,7 +218,7 @@ class BotService : Service() {
                 PendingIntent.getBroadcast(this, 4, Intent(this, ActionReceiver::class.java).setAction(ActionReceiver.PAUSE),
                     PendingIntent.FLAG_IMMUTABLE)).build())
             .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "🎤 สั่งด้วยเสียง",
-                PendingIntent.getActivity(this, 3, Intent(this, ListenActivity::class.java)
+                PendingIntent.getActivity(this, 3, Intent(this, ListenActivity::class.java).putExtra(ListenActivity.SRC, "notif")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)).build())
             .build()
         try {
@@ -249,6 +249,7 @@ class BotService : Service() {
             return START_NOT_STICKY
         }
         scheduleWatchdog(this)
+        Headset.start(this)                                        // ปุ่มหูฟังบลูทูธ → เรียก JARVIS
         Handler(Looper.getMainLooper()).postDelayed({ checkA11y() }, 20_000)
         if (wake == null) {
             wake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
@@ -303,6 +304,7 @@ class BotService : Service() {
 
     override fun onDestroy() {
         try { wake?.release() } catch (_: Exception) {}
+        Headset.stop()
         running = false
         super.onDestroy()
     }

@@ -199,6 +199,11 @@ def hold_mic(seconds=45):
     MIC_HOLD[0] = time.time() + seconds
 
 
+# ช่วงสั่งงานที่เรียกจากปุ่มหูฟังบลูทูธ: ฟังจากไมค์หูฟัง (อยู่ที่หูเจ้าของ)
+# → ไม่ต้องตรวจลายเสียง (ลายเสียงสอนด้วยไมค์แท็บเล็ต ไม่ตรงกับไมค์หูฟัง) และไม่ใช้ Google STT (ฟังไมค์ของเครื่อง)
+HEADSET = threading.Event()
+
+
 def get_mic():
     global MIC, MIC_MODE
     if MIC is not None and hasattr(MIC, "reader_dead") and hasattr(MIC, "restart") \
@@ -226,6 +231,8 @@ GATE_UI_EVERY = 600.0
 
 def owner_voice(pcm, lenient=None):
     """เสียงนี้เป็นของเจ้าของเครื่องไหม (ถ้ายังไม่ได้สอนเสียง = ผ่านหมด ยกเว้นแอปที่บังคับลงทะเบียนเสียง)"""
+    if HEADSET.is_set():                                 # ฟังจากไมค์หูฟังที่เจ้าของใส่อยู่
+        return True
     if getattr(config, "REQUIRE_VOICE_ENROLL", False) and not _ENROLLING[0]:
         try:
             import speaker_id
@@ -292,7 +299,7 @@ def listen_text(timeout=None, beep=True, max_seconds=15.0, accurate=True, check_
     g = None
     # ระบบเสียงของ Google ไม่ส่งเสียงดิบกลับมา → ตรวจว่าเป็นเสียงเจ้าของไม่ได้
     # ใช้เฉพาะตอนเพิ่งเรียก "ผู้ช่วย" (ผ่านการตรวจเสียงแล้ว) · ช่วงฟังต่อหลังตอบ ใช้ไมค์ของแอปที่ตรวจเสียงได้
-    if not check_owner or not config.SPEAKER_VERIFY:
+    if (not check_owner or not config.SPEAKER_VERIFY) and not HEADSET.is_set():
         try:                                             # มีระบบรู้จำเสียงของเครื่อง (Google) → แม่นกว่า ฟรี
             import google_stt
             g = google_stt.listen(timeout if timeout else 8.0)
