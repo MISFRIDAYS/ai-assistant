@@ -626,6 +626,32 @@ PANEL_BOUNCE = 2.0          # กดซ้ำเร็วกว่านี้�
 _SRC_NAME = {"headset": "ปุ่มหูฟัง", "tile": "ไทล์", "notif": "แจ้งเตือน", "assist": "ปุ่มผู้ช่วยของระบบ"}
 
 
+def _hlog(msg):
+    """log เรื่องไมค์หูฟัง: ลงบันทึกเสียง (มีเวลา อยู่ติดกับบทสนทนา) + app.log"""
+    try:
+        import voice_chat
+        voice_chat.log(msg)
+    except Exception:  # noqa: BLE001
+        pass
+    log(msg)
+
+
+def _restart_mic():
+    import voice_chat
+    mic = voice_chat.MIC
+    if mic is not None and hasattr(mic, "restart"):
+        try:
+            mic.restart()
+        except Exception as e:  # noqa: BLE001
+            log("เปิดไมค์ใหม่ไม่ได้:", e)
+
+
+HEADSET_SILENT = 8.0        # ไมค์หูฟังส่งแต่ศูนย์ล้วนนานเท่านี้ = ลิงก์ไมค์หลุด (เกณฑ์เดียวกับตัวเฝ้าไมค์)
+HEADSET_RETRIES = 3         # ต่อไมค์หูฟังใหม่ได้กี่ครั้งต่อช่วงสั่งงาน
+HEADSET_LOST_MSG = "ไมค์หูฟังหลุด ตอนนี้ฟังจากแท็บเล็ตแทนครับ"
+_hs = {"tries": 0, "bad": 0}
+
+
 def _use_headset(on):
     """สลับไปฟังจากไมค์หูฟังบลูทูธ / คืนไมค์แท็บเล็ต แล้วเปิดตัวอัดเสียงใหม่ให้เปลี่ยนไมค์จริง
     คืน True เมื่อกำลังฟังผ่านหูฟัง"""
@@ -635,20 +661,64 @@ def _use_headset(on):
     except Exception as e:  # noqa: BLE001
         why = f"สลับไมค์ไม่ได้: {e}"
     if on and why:
-        log(f"🎧 ใช้ไมค์หูฟังไม่ได้ ({why}) — ฟังจากไมค์แท็บเล็ตแทน")
+        _hlog(f"🎧 ใช้ไมค์หูฟังไม่ได้ ({why}) — ฟังจากไมค์แท็บเล็ตแทน")
         return False
     if on:
+        _hs.update(tries=0, bad=0)
         voice_chat.HEADSET.set()
+        voice_chat.HEADSET_GUARD[0] = _headset_guard
     else:
         voice_chat.HEADSET.clear()
-    mic = voice_chat.MIC
-    if mic is not None and hasattr(mic, "restart"):
-        try:
-            mic.restart()
-        except Exception as e:  # noqa: BLE001
-            log("เปิดไมค์ใหม่ไม่ได้:", e)
-    log("🎧 ฟังผ่านไมค์หูฟัง" if on else "🎧 คืนไมค์แท็บเล็ตแล้ว")
+        voice_chat.HEADSET_GUARD[0] = None
+    _restart_mic()
+    _hlog("🎧 ฟังผ่านไมค์หูฟัง" if on else "🎧 คืนไมค์แท็บเล็ตแล้ว")
     return bool(on)
+
+
+def _headset_guard():
+    """ก่อนฟังแต่ละช่วงระหว่างคุยผ่านหูฟัง: ไมค์หูฟังยังต่ออยู่ไหม
+    หลุด (ระบบ/หูฟังตัดลิงก์ไมค์ หรือได้แต่ความเงียบสนิท) → ต่อใหม่ · ต่อไม่ได้ซ้ำๆ → กลับไมค์แท็บเล็ต แล้วบอกผู้ใช้"""
+    import voice_chat
+    if not voice_chat.HEADSET.is_set():
+        return True
+    try:
+        ok = bool(Bridge.micHeadsetOk())
+    except Exception:  # noqa: BLE001
+        ok = True                                          # ถามสถานะไม่ได้ → ไม่เดาว่าหลุด
+    mic = voice_chat.MIC
+    silent = 0.0
+    try:
+        silent = float(mic.silent_for()) if mic is not None and hasattr(mic, "silent_for") else 0.0
+    except Exception:  # noqa: BLE001
+        pass
+    if ok and silent <= HEADSET_SILENT:
+        return True
+    why = "ระบบตัดลิงก์ไมค์" if not ok else f"ไม่มีเสียงเข้ามา {silent:.0f} วิ"
+    _hs["tries"] += 1
+    if _hs["tries"] <= HEADSET_RETRIES:
+        _hlog(f"🎧 ไมค์หูฟังหลุด ({why}) → ต่อใหม่")
+        try:
+            err = str(Bridge.micUseHeadset(True) or "")
+        except Exception as e:  # noqa: BLE001
+            err = str(e)
+        if not err:
+            _restart_mic()
+            _hlog("🎧 ต่อไมค์หูฟังใหม่แล้ว")
+            return True
+        _hs["bad"] += 1
+        _hlog(f"🎧 ต่อไมค์หูฟังใหม่ไม่ได้: {err}")
+        if _hs["bad"] < 2:
+            return False                                   # ลองใหม่อีกครั้งในช่วงถัดไป
+    _hlog("🎧 ไมค์หูฟังใช้ไม่ได้ → ฟังจากไมค์แท็บเล็ตแทน")
+    _use_headset(False)
+    try:
+        import ui
+        import voice
+        ui.done("🎧 " + HEADSET_LOST_MSG)
+        voice.say(HEADSET_LOST_MSG)
+    except Exception as e:  # noqa: BLE001
+        log("headset lost say:", e)
+    return False
 
 
 def panel_listen(src=""):
@@ -699,7 +769,7 @@ def panel_listen(src=""):
             log("panel_listen:\n" + traceback.format_exc()[-1200:])
             Bridge.assistant("error", "เกิดข้อผิดพลาด ลองใหม่อีกครั้ง")
         finally:
-            if headset:
+            if headset and voice_chat.HEADSET.is_set():     # ตัวเฝ้าอาจคืนไมค์แท็บเล็ตไปแล้ว
                 _use_headset(False)
             if mic is not None:
                 mic.owner = None

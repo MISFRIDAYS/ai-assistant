@@ -35,6 +35,21 @@ object Mic {
     /** ฟังจากไหน: device = ไมค์แท็บเล็ต · headset = ไมค์หูฟังบลูทูธ (ช่วงสั่งงานที่เรียกจากปุ่มหูฟัง) */
     @Volatile var route = "device"
     @Volatile private var preferred: android.media.AudioDeviceInfo? = null
+    /** ระบบ/หูฟังตัดไมค์หูฟังระหว่างคุย (ลิงก์ไมค์บลูทูธหลุด) → ฝั่ง Python ต่อใหม่ หรือกลับไปไมค์แท็บเล็ต */
+    @Volatile var headsetLost = false
+    private var commWatch: Any? = null
+    private fun typeName(t: Int?): String = when (t) {
+        null -> ""
+        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "bt_sco"
+        android.media.AudioDeviceInfo.TYPE_BLE_HEADSET -> "ble_headset"
+        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "bt_a2dp"
+        android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC -> "builtin_mic"
+        android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "speaker"
+        android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "earpiece"
+        android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "wired_headset"
+        android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> "usb_headset"
+        else -> "type$t"
+    }
 
     /** ผูกตัวกรองที่เครื่องมี (ไม่มี = ข้าม) */
     private fun attachEffects(r: AudioRecord) {
@@ -72,7 +87,12 @@ object Mic {
         } catch (_: Throwable) {}
         return org.json.JSONObject().put("source", source).put("clean", clean).put("agc_on", agc)
             .put("ns", fx["ns"] == true).put("agc", fx["agc"] == true).put("aec", fx["aec"] == true)
-            .put("running", running).put("silenced", silenced).put("others", others).put("route", route).toString()
+            .put("running", running).put("silenced", silenced).put("others", others).put("route", route)
+            .put("routed", typeName(try { r?.routedDevice?.type } catch (_: Exception) { null }))
+            .put("comm", if (android.os.Build.VERSION.SDK_INT >= 31) typeName(try {
+                (c.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager).communicationDevice?.type
+            } catch (_: Exception) { null }) else "")
+            .put("headset_lost", headsetLost).toString()
     }
 
     @SuppressLint("MissingPermission")
@@ -94,6 +114,15 @@ object Mic {
             val r = vc ?: open(MediaRecorder.AudioSource.VOICE_RECOGNITION)
             if (r == null) { lastError = "AudioRecord init failed"; return false }
             preferred?.let { d -> try { r.setPreferredDevice(d) } catch (_: Exception) {} }   // ไมค์หูฟังบลูทูธ
+            try {
+                r.addOnRoutingChangedListener({ ar: android.media.AudioRouting ->
+                    val t = ar.routedDevice?.type
+                    if (route == "headset" && t != null && !btMic(t)) {
+                        headsetLost = true
+                        Bridge.log("🎧 ไมค์ย้ายออกจากหูฟัง → ${typeName(t)}")
+                    }
+                }, android.os.Handler(android.os.Looper.getMainLooper()))
+            } catch (_: Exception) {}
             releaseEffects()
             if (clean) attachEffects(r) else fx = mapOf()
             r.startRecording()
@@ -138,6 +167,7 @@ object Mic {
         val am = c.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
         if (!on) {
             if (route != "headset") return ""
+            unwatchComm(am)
             try {
                 if (android.os.Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice()
                 else { am.isBluetoothScoOn = false; am.stopBluetoothSco() }
@@ -170,11 +200,50 @@ object Mic {
             }
             preferred = am.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS).firstOrNull { btMic(it.type) }
             route = "headset"
+            headsetLost = false
+            watchComm(am)
             ""
         } catch (e: Exception) {
             try { am.mode = android.media.AudioManager.MODE_NORMAL } catch (_: Exception) {}
             "สลับไมค์ไม่ได้: $e"
         }
+    }
+
+    /** เฝ้าว่าระบบยังให้หูฟังเป็นอุปกรณ์คุยอยู่ไหม (Huawei/หูฟังบางรุ่นตัดลิงก์ไมค์เองหลังเปิดแอปอื่น) */
+    private fun watchComm(am: android.media.AudioManager) {
+        if (android.os.Build.VERSION.SDK_INT < 31 || commWatch != null) return
+        try {
+            val l = android.media.AudioManager.OnCommunicationDeviceChangedListener { d ->
+                if (route == "headset" && (d == null || !btMic(d.type))) {
+                    headsetLost = true
+                    Bridge.log("🎧 ระบบตัดไมค์หูฟัง → ${typeName(d?.type).ifEmpty { "ไม่มี" }}")
+                }
+            }
+            am.addOnCommunicationDeviceChangedListener(java.util.concurrent.Executors.newSingleThreadExecutor(), l)
+            commWatch = l
+        } catch (_: Exception) {}
+    }
+
+    private fun unwatchComm(am: android.media.AudioManager) {
+        val l = commWatch ?: return
+        commWatch = null
+        if (android.os.Build.VERSION.SDK_INT >= 31) try {
+            am.removeOnCommunicationDeviceChangedListener(l as android.media.AudioManager.OnCommunicationDeviceChangedListener)
+        } catch (_: Exception) {}
+    }
+
+    /** ยังฟังจากไมค์หูฟังอยู่จริงไหม (ยังไม่รู้ = ถือว่าได้) */
+    fun headsetOk(c: android.content.Context): Boolean {
+        if (route != "headset" || headsetLost) return false
+        return try {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                val am = c.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+                val d = am.communicationDevice
+                if (d == null || !btMic(d.type)) return false
+            }
+            val t = rec?.routedDevice?.type
+            t == null || btMic(t)
+        } catch (_: Exception) { true }
     }
 
     /** ท่อนเสียงถัดไป (รอได้ไม่เกิน timeoutMs) — ว่าง = ไม่มีเสียงเข้า */

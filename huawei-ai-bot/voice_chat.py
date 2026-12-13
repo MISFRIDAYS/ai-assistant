@@ -202,6 +202,9 @@ def hold_mic(seconds=45):
 # ช่วงสั่งงานที่เรียกจากปุ่มหูฟังบลูทูธ: ฟังจากไมค์หูฟัง (อยู่ที่หูเจ้าของ)
 # → ไม่ต้องตรวจลายเสียง (ลายเสียงสอนด้วยไมค์แท็บเล็ต ไม่ตรงกับไมค์หูฟัง) และไม่ใช้ Google STT (ฟังไมค์ของเครื่อง)
 HEADSET = threading.Event()
+HEADSET_GUARD = [None]      # ตัวเฝ้าไมค์หูฟัง (แอปตั้งให้) — เรียกก่อนฟังทุกช่วงระหว่างคุยผ่านหูฟัง
+_heard_log = [0.0]
+HEARD_LOG_EVERY = 20.0
 
 
 def get_mic():
@@ -326,9 +329,16 @@ def listen_text(timeout=None, beep=True, max_seconds=15.0, accurate=True, check_
             _idle()
             return ""
         # เสียงสั้นๆ (เสียง "ครับ" ของบอทเอง/เคาะ/เสียงคนอื่น) → ไม่จบการฟัง ฟังต่อจนหมดเวลา
-        if audio_stream.is_speechy(pcm, getattr(get_mic(), "noise", 0.0)) and \
-                (not check_owner or owner_voice(pcm, lenient=config.FOLLOWUP_LENIENT)):
+        noise = getattr(get_mic(), "noise", 0.0)
+        speechy = audio_stream.is_speechy(pcm, noise)
+        if speechy and (not check_owner or owner_voice(pcm, lenient=config.FOLLOWUP_LENIENT)):
             break
+        if time.time() - _heard_log[0] >= HEARD_LOG_EVERY:   # บอกใน log ว่าได้ยินแต่ไม่นับ (ไม่ให้ "เงียบ" แบบไม่รู้สาเหตุ)
+            _heard_log[0] = time.time()
+            sec, peak = audio_stream.speech_stats(pcm, noise)
+            why = "เบา/สั้นเกิน" if not speechy else "ไม่ใช่เสียงเจ้าของ"
+            log(f"👂 ได้ยินเสียงแต่{why} ไม่นับเป็นคำสั่ง (พูด {sec:.1f} วิ ดัง {int(peak)} พื้น {int(noise)} · "
+                f"{'ไมค์หูฟัง' if HEADSET.is_set() else 'ไมค์แท็บเล็ต'})")
     ui.thinking()
     t1 = time.time()
     text = voice.transcribe_pcm(pcm, accurate=accurate)
@@ -613,6 +623,8 @@ def followup_ok(text):
     except Exception:  # noqa: BLE001
         pass
     t = re.sub(r"^\s*(ครับผม|ครับ|ค่ะ|คะ|อืม|เอ่อ|อ่า)[\s,.]*", "", text or "").strip()
+    if HEADSET.is_set():                                 # ไมค์หูฟังได้ยินแค่เจ้าของ → ทุกประโยคคือคำพูดถึงผู้ช่วย
+        return len(_norm(t)) >= 2
     if len(_norm(t)) < 3:
         return False
     lp = voice._last.get("logprob")
@@ -680,6 +692,11 @@ def conversation(ctx, first_text=None, follow_timeout=None):
                 log("✋ ผู้ใช้กดจบช่วงสั่งงาน")
                 return
             left = deadline - time.time()
+            if HEADSET.is_set() and HEADSET_GUARD[0] is not None:
+                try:                                  # ไมค์หูฟังหลุด (ระบบ/หูฟังตัดลิงก์) → ต่อใหม่ หรือกลับไมค์แท็บเล็ต
+                    HEADSET_GUARD[0]()
+                except Exception as e:  # noqa: BLE001
+                    log("headset guard:", e)
             if left > 0.5 and first_chunk:
                 # ดูจอหลังทำคำสั่งก่อนเสร็จ (ทำคู่กับการฟัง ไม่เพิ่มเวลารอ) — ครั้งเดียวต่อคำสั่ง
                 # ไม่อ่านจอซ้ำทุกช่วงเงียบ (อ่านจอบ่อย = แถบกระพริบ + เปลืองแบต)
@@ -707,11 +724,22 @@ def conversation(ctx, first_text=None, follow_timeout=None):
             text = None
             continue
         lp = voice._last.get("logprob")
-        if heard_follow and time.time() - last_cmd > SESSION_STRICT_AFTER and lp is not None and lp < -0.6 \
-                and not find_wake(text)[0]:
+        if heard_follow and not HEADSET.is_set() and time.time() - last_cmd > SESSION_STRICT_AFTER \
+                and lp is not None and lp < -0.6 and not find_wake(text)[0]:
             log("👂 (เงียบมานาน) ข้าม — ฟังไม่ชัดพอ:", text[:60])
             text = None
             continue
+        if heard_follow:
+            hit, rest = find_wake(text)                # สั่งต่อแต่เรียกชื่อซ้ำ ("จาร์วิส เปิดไลน์")
+            if hit and _clear_text(rest):
+                text = rest                           # ใช้แค่คำสั่ง → เข้าคำสั่งด่วนได้เร็วขึ้น
+            elif hit:
+                log("👂 (ฟังต่อ) เรียกชื่อ →", "ตอบรับแล้วฟังคำสั่ง")
+                voice.ack("ครับ")                     # เรียกชื่ออย่างเดียว → ตอบรับ ไม่เงียบ
+                deadline = None
+                last_cmd = time.time()
+                text = None
+                continue
         deadline = None
         last_cmd = time.time()
         # เสียง "ครับ" ของบอทเองที่ไมค์ได้ยิน (ตอนตอบรับแบบไม่ปิดไมค์) → ตัดทิ้ง
@@ -806,7 +834,7 @@ def find_wake(text):
             for i in range(0, max(1, len(head) - L + 1)):
                 if difflib.SequenceMatcher(None, head[i:i + L], wn).ratio() >= 0.78 and _wake_at(n, i, L):
                     return True, _rest_after(text, i + L)
-    # "จาร์วิส" ถอดเพี้ยน (เทศวิส, เจวิส, จ๊าวิส, แจ็ดวิส) — คำสั้นเกินกว่าจะเทียบแบบคล้ายด้านบน
+    # "จาร์วิส" ถอดเพี้ยน (เทศวิส, เจวิส, จ๊าวิส, แจ็ดวิส, ข้าวิส) — คำสั้นเกินกว่าจะเทียบแบบคล้ายด้านบน
     for m in _JARVIS_LIKE.finditer(n[:18]):
         if any(x in n[max(0, m.start() - 1):m.end() + 2] for x in _NOT_JARVIS):
             continue
@@ -822,9 +850,10 @@ def find_wake(text):
 _CALL = re.compile(r"^\s*(?:เฮ้ย|เฮ้|เฮ|เห้ย|เห้|เฮย|โอเค|โอเคร|ok|หวัดดี|สวัสดี|ดีจ้า|นี่)\s*(?P<w>[ก-๙A-Za-z]{2,8})")
 # ต้องมี ว ตาม หรือเป็น "บูชัย" ที่ถอดเพี้ยนบ่อย ("พุชไว" "บุชเว้" ผ่าน · "พี่จ๋า" "พี่ชาย" ไม่ผ่าน)
 _WAKE_SKEL = re.compile(r"^(?:[ผพบปฟ][ชซฉจ]ว|บชย)")
-# เสียง จ/ช/ท/ด (+ สระ/ตัวสะกดไม่เกิน 3 ตัว) + "วิส/วิด/วิช/วิซ" ที่ไม่มีสระต่อท้าย ("วิดีโอ" "วิตามิน" ไม่นับ)
-_JARVIS_LIKE = re.compile(r"[เแ]?[จชซฌทตดถธศษส](?:(?!วิ)[ก-๙]){0,3}?วิ[สดชซตศษ](?![ะาำิีึืุู็่้๊๋์ัต])")
-_NOT_JARVIS = ("เซอร์วิส", "เซอวิส", "เซิร์ฟวิส", "ดาวิด", "เดวิด", "ทวิต", "ทวิช", "สวิต", "สวิส")
+# เสียง ข/ค/จ/ช/ท/ด (+ สระ/ตัวสะกดไม่เกิน 3 ตัว) + "วิส/วิด/วิช/วิซ" ที่ไม่มีสระต่อท้าย ("วิดีโอ" "วิตามิน" ไม่นับ)
+_JARVIS_LIKE = re.compile(r"[เแ]?[ขคจชซฌทตดถธศษส](?:(?!วิ)[ก-๙]){0,3}?วิ[สดชซตศษ](?![ะาำิีึืุู็่้๊๋์ัต])")
+_NOT_JARVIS = ("เซอร์วิส", "เซอวิส", "เซิร์ฟวิส", "ดาวิด", "เดวิด", "ทวิต", "ทวิช", "สวิต", "สวิส",
+               "โควิด", "ควิซ", "ควิส", "ขวิด")
 
 
 def _skeleton(word):

@@ -1018,6 +1018,8 @@ object Bridge {
     @JvmStatic fun micSetAgc(on: Boolean) { Mic.agc = on }
     /** ช่วงสั่งงานจากปุ่มหูฟัง: ฟังจากไมค์หูฟังบลูทูธ (on) / คืนไมค์แท็บเล็ต (off) — "" = สำเร็จ ไม่งั้นคืนเหตุผล */
     @JvmStatic fun micUseHeadset(on: Boolean): String = Mic.useHeadset(app, on)
+    /** ยังฟังจากไมค์หูฟังอยู่จริงไหม (ระบบ/หูฟังตัดลิงก์ไมค์ = false) */
+    @JvmStatic fun micHeadsetOk(): Boolean = Mic.headsetOk(app)
     @JvmStatic fun micInfo(): String = Mic.info(app)
     @JvmStatic fun playVolume(v: Float) = Player.volume(v)
     @JvmStatic fun micAllowed(): Boolean = has(Manifest.permission.RECORD_AUDIO)
