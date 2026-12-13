@@ -128,16 +128,16 @@ class VisionActivity : Activity() {
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
         texture = TextureView(this)
         root.addView(texture, FrameLayout.LayoutParams(-1, -1))
-        // กรอบ HUD มุมจอ
+        // กรอบมุมจอ (บอกว่ากำลังดูผ่านกล้อง)
         root.addView(View(this).apply {
-            background = Ui.round(0x00000000, Ui.dp(this@VisionActivity, 26).toFloat(), Ui.CYAN, Ui.dp(this@VisionActivity, 2))
+            background = Ui.round(0x00000000, Ui.dp(this@VisionActivity, 26).toFloat(), Ui.WHITE, Ui.dp(this@VisionActivity, 2))
             alpha = 0.55f
         }, FrameLayout.LayoutParams(-1, -1).apply { val m = Ui.dp(this@VisionActivity, 18); setMargins(m, m, m, m) })
         shutter = View(this).apply { setBackgroundColor(0xFFFFFFFF.toInt()); alpha = 0f }
         root.addView(shutter, FrameLayout.LayoutParams(-1, -1))
 
         val top = Ui.row(this).apply { setPadding(Ui.dp(this@VisionActivity, 30), Ui.dp(this@VisionActivity, 28), Ui.dp(this@VisionActivity, 30), 0) }
-        top.addView(Ui.text(this, "JARVIS กำลังดู", 17f, true, Ui.CYAN), Ui.lp(0, weight = 1f))
+        top.addView(Ui.text(this, "JARVIS กำลังดู", 17f, true, Ui.WHITE), Ui.lp(0, weight = 1f))
         top.addView(Ui.chip(this, "สลับกล้อง") { switchCamera(!front) })
         top.addView(View(this), Ui.lp(Ui.dp(this, 8), 1))
         top.addView(Ui.chip(this, "ปิด") { finish() })
@@ -145,7 +145,7 @@ class VisionActivity : Activity() {
 
         val bottom = Ui.col(this, 0).apply { setPadding(Ui.dp(this@VisionActivity, 30), 0, Ui.dp(this@VisionActivity, 30), Ui.dp(this@VisionActivity, 30)) }
         answer = Ui.text(this, "เล็งกล้องไปที่สิ่งที่อยากให้ดู แล้วพูดสั่งได้เลย", 16f, false, Ui.TEXT, keepEmoji = true).apply {
-            background = Ui.round(0xCC07101F.toInt(), Ui.dp(this@VisionActivity, 18).toFloat(), Ui.CYAN, Ui.dp(this@VisionActivity, 1))
+            background = Ui.round(0xF2FFFFFF.toInt(), Ui.dp(this@VisionActivity, 18).toFloat(), Ui.P200, Ui.dp(this@VisionActivity, 1))
             val p = Ui.dp(this@VisionActivity, 14); setPadding(p, p, p, p)
             maxLines = 7
         }

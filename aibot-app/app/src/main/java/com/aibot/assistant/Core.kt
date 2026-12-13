@@ -45,7 +45,7 @@ class App : Application() {
         super.onCreate()
         CrashReport.install(this)       // แอปหลุด → จดสาเหตุไว้แสดงตอนเปิดครั้งถัดไป
         Bridge.app = this
-        Theme.init(this)                // โหมด JARVIS (บุคลิก + ธีม HUD + ฉากบูต)
+        Theme.init(this)                // บุคลิก/เสียง JARVIS + ทักทายตอนเปิดแอป
         ChatLog.init(this)
         // จำว่าหน้าจอไหนของแอปเปิดอยู่ (ไว้ถอยแอปไปเบื้องหลังก่อนสั่งงานบนจอ)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -57,7 +57,7 @@ class App : Application() {
             override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
             override fun onActivityDestroyed(a: android.app.Activity) {}
         })
-        // หมุนจอ / แบ่งจอ / ต่อคีย์บอร์ดของแท็บเล็ต → ปุ่มลอย แผงพิมพ์ และแถบ JARVIS ย้ายให้อยู่ในจอเสมอ
+        // หมุนจอ / แบ่งจอ / ต่อคีย์บอร์ดของแท็บเล็ต → ปุ่มลอย แผงพิมพ์ และแผงผู้ช่วยปรับขนาด/ตำแหน่งให้อยู่ในจอเสมอ
         registerComponentCallbacks(object : android.content.ComponentCallbacks {
             override fun onConfigurationChanged(cfg: android.content.res.Configuration) { Floaty.onScreenChanged(this@App) }
             @Deprecated("Deprecated in Java") override fun onLowMemory() {}

@@ -24,43 +24,38 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** ธีม J.A.R.V.I.S: พื้นดำอมน้ำเงิน + แผงขอบเรืองฟ้า + สีหลักน้ำเงิน→ฟ้าเรือง (HUD) + หัวข้อฟอนต์ Prompt */
+/** ธีมสว่าง (โลโก้แบบ B): พื้นอ่อน + สีหลักสีเดียว + การ์ดขาวมีขอบ + หัวข้อฟอนต์ Prompt */
 object Ui {
-    // ---------------------------------------------------------------- สี (ธีมมืด)
-    const val INK = 0xFFE6FBFF.toInt()            // ตัวอักษรหลัก (ขาวอมฟ้า)
+    // ---------------------------------------------------------------- สี
+    const val INK = 0xFF17142B.toInt()            // สีโลโก้ / ตัวอักษรหลัก
     const val P900 = INK
-    const val P700 = 0xFF7FE9FF.toInt()           // ไอคอน/ตัวเน้น บนพื้นมืด
-    const val P600 = 0xFF5FDDFF.toInt()           // ตัวอักษรเน้น
-    const val P500 = 0xFF1A8CFF.toInt()           // สีหลัก (ฟ้า)
-    const val P400 = 0xFF29E6FF.toInt()
-    const val P300 = 0xFF1F5F86.toInt()
-    const val P200 = 0xFF153E58.toInt()           // เส้นขอบการ์ด
-    const val P100 = 0xFF0B2638.toInt()           // พื้นช่องไอคอน / แถบอ่อน
-    const val P50 = 0xFF050B14.toInt()            // พื้นหลังทุกหน้า
-    const val BG2 = 0xFF081627.toInt()            // พื้นหลังส่วนล่าง (ไล่สี)
-    const val SURFACE = 0xFF0A1A2C.toInt()        // การ์ด / ปุ่ม / ช่องพิมพ์
-    const val SURFACE2 = 0xFF0F2438.toInt()       // ชั้นที่ยกขึ้น (ป๊อปอัป, แจ้งเตือนสั้น)
-    const val PINK = 0xFF00B4D8.toInt()           // ม่วงนีออน (ไล่สีคู่กับ P500)
-    const val CYAN = 0xFF29E6FF.toInt()           // ฟ้าเรือง (ตามาสคอต / คลื่นเสียง)
-    const val GLOW = 0xFF146A8C.toInt()           // ขอบเรืองของการ์ด
-    const val LINE = 0xFF16405A.toInt()
-    const val WHITE = Color.WHITE                 // ตัวอักษรบนปุ่มสีหลัก (ไม่ใช้เป็นพื้นแล้ว → ใช้ SURFACE)
+    const val P700 = 0xFF3A27AE.toInt()
+    const val P600 = 0xFF4B34D6.toInt()
+    const val P500 = 0xFF5B3FF0.toInt()           // สีหลัก
+    const val P400 = 0xFF7B66F5.toInt()
+    const val P300 = 0xFFC9C0FB.toInt()
+    const val P200 = 0xFFE4E1F0.toInt()           // เส้นขอบการ์ด
+    const val P100 = 0xFFF1EEFF.toInt()
+    const val P50 = 0xFFF6F5FB.toInt()            // พื้นหลังทุกหน้า
+    const val SURFACE = 0xFFFFFFFF.toInt()        // การ์ด / ปุ่ม / ช่องพิมพ์ = ขาว
+    const val PINK = P500                         // เลิกใช้ไล่สีม่วง-ชมพู → สีเดียว
+    const val LINE = 0xFFDAD6EA.toInt()
+    const val WHITE = Color.WHITE
     const val TEXT = INK
-    const val SUB = 0xFF86B8CC.toInt()
-    const val HINT = 0xFF56859A.toInt()
-    const val OK = 0xFF34D399.toInt()
-    const val OK_BG = 0xFF0F2E2A.toInt()
-    const val WARN = 0xFFFBBF24.toInt()
-    const val WARN_BG = 0xFF2E2612.toInt()
-    const val BAD = 0xFFF87171.toInt()
+    const val SUB = 0xFF6B6584.toInt()
+    const val HINT = 0xFF9C94B8.toInt()
+    const val OK = 0xFF1E7A4F.toInt()
+    const val OK_BG = 0xFFE9F7EF.toInt()
+    const val WARN = 0xFFF59E0B.toInt()
+    const val BAD = 0xFFE11D48.toInt()
     const val ACCENT = P500
 
     // ใช้กับโค้ดเดิม
     fun bg(c: Context) = P50
     fun fg(c: Context) = TEXT
 
-    /** พื้นหลังหน้าจอ: ไล่สีกรมท่าเข้มด้านบน → น้ำเงินเข้มด้านล่าง */
-    fun pageBg(): GradientDrawable = if (Theme.jarvis) Hud.pageBg() else GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(P50, BG2))
+    /** พื้นหลังหน้าจอ: สีพื้นอ่อนเรียบ */
+    fun pageBg(): GradientDrawable = GradientDrawable().apply { setColor(P50) }
 
     fun dp(c: Context, v: Int): Int = (v * c.resources.displayMetrics.density).toInt()
     fun dpf(c: Context, v: Float): Float = v * c.resources.displayMetrics.density
@@ -92,7 +87,7 @@ object Ui {
         setColor(color); cornerRadii = floatArrayOf(tl, tl, tr, tr, br, br, bl, bl)
     }
 
-    fun ripple(content: Drawable, rippleColor: Int = 0x333B82F6): RippleDrawable =
+    fun ripple(content: Drawable, rippleColor: Int = 0x337C3AED): RippleDrawable =
         RippleDrawable(ColorStateList.valueOf(rippleColor), content, null)
 
     fun oval(vararg colors: Int) = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
@@ -100,11 +95,11 @@ object Ui {
     }
 
     fun statusBar(a: Activity, @Suppress("UNUSED_PARAMETER") color: Int = P50) {
-        a.window.statusBarColor = if (Theme.jarvis) Hud.BG2 else P50   // แถบบนสีเดียวกับพื้น (มืด) ไอคอนสีขาว
-        a.window.navigationBarColor = if (Theme.jarvis) Hud.BG else BG2
+        a.window.statusBarColor = P50                 // แถบบนสีเดียวกับพื้น ไอคอนสีเข้ม
+        a.window.navigationBarColor = P50
         @Suppress("DEPRECATION")
-        a.window.decorView.systemUiVisibility = 0
-        a.window.decorView.setBackgroundColor(if (Theme.jarvis) Hud.BG else P50)    // กันแวบขาวตอนเปิดหน้า
+        a.window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        a.window.decorView.setBackgroundColor(P50)
     }
 
     // ---------------------------------------------------------------- อีโมจิ → ไอคอนเส้น (ดีไซน์ใหม่ ไม่ใช้อีโมจิในหน้าแอป)
@@ -288,36 +283,22 @@ object Ui {
             setLineSpacing(0f, 1.12f)
         }
 
-    /** การ์ดน้ำเงินเข้มมุมโค้ง ขอบเรืองบางๆ */
+    /** การ์ดขาวมุมโค้ง ขอบบาง (แบบเรียบ ไม่มีเงา) */
     fun card(c: Context, pad: Int = 14, radius: Int = 20): LinearLayout = col(c, pad).apply {
-        background = round(SURFACE, dpf(c, radius.toFloat() + 2f), P200, dp(c, 1))
+        background = round(WHITE, dpf(c, radius.toFloat() + 2f), P200, dp(c, 1))
     }
 
-    /** การ์ดแบบในหน้าหลัก: ไล่สีน้ำเงินเข้ม ขอบเรืองฟ้า-ม่วง */
-    fun glowCard(c: Context, radius: Float = 20f): Drawable {
-        val r = dpf(c, radius)
-        val fill = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF17214A.toInt(), 0xFF0F1636.toInt()))
-            .apply { cornerRadius = r; setStroke(dp(c, 1), GLOW) }
-        return ripple(fill, 0x333B82F6)
-    }
-
-    /** วงกลมเรืองแสง (ปุ่มไมค์): ไล่สีฟ้า→ม่วง + ขอบสว่าง */
-    fun neonCircle(c: Context, ring: Int = CYAN): GradientDrawable =
-        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1D3A8A.toInt(), 0xFF2A1F6E.toInt())).apply {
-            shape = GradientDrawable.OVAL; setStroke(dp(c, 3), ring)
-        }
-
-    /** ปุ่ม: primary = ไล่สีฟ้า→ม่วง / ปกติ = การ์ดเข้มขอบเรือง */
+    /** ปุ่ม: primary = สีหลัก / ปกติ = ขาวขอบม่วง */
     fun button(c: Context, s: String, primary: Boolean = false, onClick: () -> Unit): TextView = TextView(c).apply {
         text = clean(s); textSize = 14.5f; gravity = Gravity.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         val r = dpf(c, 26f)
         if (primary) {
             setTextColor(WHITE)
-            background = ripple(grad(r, P500, PINK, orient = GradientDrawable.Orientation.LEFT_RIGHT), 0x55FFFFFF)
+            background = ripple(round(P500, r), 0x55FFFFFF)
         } else {
             setTextColor(TEXT)
-            background = ripple(round(SURFACE, r, LINE, dp(c, 1)))
+            background = ripple(round(WHITE, r, LINE, dp(c, 1)))
         }
         minHeight = dp(c, 48)                           // ปุ่มใหญ่พอกดง่าย
         setPadding(dp(c, 20), dp(c, 12), dp(c, 20), dp(c, 12))
@@ -334,7 +315,7 @@ object Ui {
         if (onClick != null) { isClickable = true; setOnClickListener { Fx.press(this); onClick() } }
     }
 
-    /** ปุ่มไอคอนกลม (การ์ดเข้ม ขอบบาง) */
+    /** ปุ่มไอคอนกลม (ขาว ขอบบาง) */
     fun iconBtn(c: Context, emoji: String, size: Int = 44, bgColor: Int = SURFACE, onClick: () -> Unit): TextView =
         TextView(c).apply {
             text = emoji; textSize = 18f; gravity = Gravity.CENTER; setTextColor(TEXT)
@@ -346,7 +327,7 @@ object Ui {
             setOnClickListener { Fx.press(this); onClick() }
         }
 
-    /** ปุ่มไอคอนเส้น (เวกเตอร์) กลม การ์ดเข้มขอบบาง — แทนอีโมจิ */
+    /** ปุ่มไอคอนเส้น (เวกเตอร์) กลม ขาวขอบบาง — แทนอีโมจิ */
     fun iconRes(c: Context, res: Int, label: String, size: Int = 44, onClick: () -> Unit): android.widget.ImageView =
         android.widget.ImageView(c).apply {
             setImageResource(res); contentDescription = label
@@ -407,9 +388,10 @@ object Ui {
 
     fun gap(c: Context, h: Int = 8): View = View(c).apply { layoutParams = lp(h = dp(c, h)) }
 
-    /** หัวหน้าจอ (ใช้กับทุกหน้า) — โปร่งใส ให้เห็นพื้นไล่สีของหน้า */
+    /** หัวหน้าจอแบบเรียบ (ใช้กับทุกหน้า) */
     fun header(a: Activity, title: String, subtitle: String, back: Boolean = true): LinearLayout {
         val h = col(a, 0)
+        h.setBackgroundColor(P50)                         // หัวแบบเรียบ พื้นเดียวกับหน้า
         h.setPadding(dp(a, 18), dp(a, 16), dp(a, 18), dp(a, 12))
         val r = row(a)
         if (back) r.addView(iconRes(a, R.drawable.ic_ui_back, "กลับ") { a.finish() }.apply {
@@ -470,7 +452,7 @@ object Fx {
         val out = ArrayList<Animator>()
         for (i in 0 until 3) {
             val ring = View(c)
-            ring.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(Ui.dp(c, 2), 0x995BE4FF.toInt()); setColor(0x223B82F6) }
+            ring.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x557C3AED) }
             val s = Ui.dp(c, sizeDp)
             host.addView(ring, 0, FrameLayout.LayoutParams(s, s, Gravity.CENTER))
             val a = ObjectAnimator.ofPropertyValuesHolder(ring,

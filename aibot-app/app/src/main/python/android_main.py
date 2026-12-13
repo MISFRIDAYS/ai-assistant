@@ -623,7 +623,8 @@ def listen_once():
 _panel = threading.Lock()
 _panel_at = [0.0]
 PANEL_BOUNCE = 2.0          # กดซ้ำเร็วกว่านี้หลังเริ่มฟัง = ปุ่มเด้ง/หูฟังส่งซ้ำ → ไม่นับว่า "กดหยุด"
-_SRC_NAME = {"headset": "ปุ่มหูฟัง", "tile": "ไทล์", "notif": "แจ้งเตือน", "assist": "ปุ่มผู้ช่วยของระบบ"}
+_SRC_NAME = {"headset": "ปุ่มหูฟัง", "tile": "ไทล์", "notif": "แจ้งเตือน", "assist": "ปุ่มผู้ช่วยของระบบ",
+             "panel": "ปุ่มไมค์บนแผงผู้ช่วย"}
 
 
 def _hlog(msg):
@@ -780,7 +781,7 @@ def panel_listen(src=""):
 
 
 def stop_session():
-    """แตะ ✕ บนแถบ JARVIS → จบช่วงสั่งงานต่อเนื่อง (กลับไปรอคำปลุก "จาร์วิส")"""
+    """แตะ ✕ / ปัดแผงผู้ช่วยด้านล่างจอลง → จบช่วงสั่งงานต่อเนื่อง (กลับไปรอคำปลุก "จาร์วิส")"""
     setup()
     import voice_chat
     voice_chat.stop_session()

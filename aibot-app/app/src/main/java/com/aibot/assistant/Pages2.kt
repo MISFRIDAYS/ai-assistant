@@ -57,7 +57,7 @@ class ChatHistoryActivity : PageActivity() {
             }
             val me = m.role == "user"
             val c = Ui.card(this, 12, 16)
-            c.background = if (me) Ui.round(Ui.P500, Ui.dpf(this, 20f)) else Ui.round(Ui.SURFACE, Ui.dpf(this, 20f), Ui.P200, Ui.dp(this, 1))
+            c.background = if (me) Ui.round(Ui.P500, Ui.dpf(this, 20f)) else Ui.round(Ui.WHITE, Ui.dpf(this, 20f), Ui.P200, Ui.dp(this, 1))
             c.addView(Ui.text(this, (if (me) "คุณ" else "ผู้ช่วย") + " · " + hm.format(Date(m.time)), 11.5f, false,
                 if (me) 0xE6FFFFFF.toInt() else Ui.SUB))
             c.addView(Ui.text(this, m.text, 14.5f, false, if (me) Ui.WHITE else Ui.TEXT, keepEmoji = true).apply { setTextIsSelectable(true) })

@@ -133,7 +133,7 @@ object Popups {
                 for ((label, value) in items.filter { f.isBlank() || it.first.contains(f, true) }.take(150)) {
                     listBox.addView(Ui.text(a, label, 15.5f).apply {
                         setPadding(Ui.dp(a, 12), Ui.dp(a, 11), Ui.dp(a, 12), Ui.dp(a, 11))
-                        background = Ui.ripple(Ui.round(Ui.SURFACE, Ui.dpf(a, 10f)))
+                        background = Ui.ripple(Ui.round(Color.WHITE, Ui.dpf(a, 10f)))
                         setOnClickListener { dlg.dismiss(); onPick(label, value) }
                     }, Ui.lpm(a, b = 2))
                 }
@@ -155,7 +155,7 @@ object Popups {
     fun snack(a: Activity, text: String) {
         val root = a.window.decorView as? FrameLayout ?: return
         val t = Ui.text(a, text, 14.5f, false, Color.WHITE).apply {
-            background = Ui.round(Ui.SURFACE2, Ui.dpf(a, 24f), Ui.GLOW, Ui.dp(a, 1))   // แจ้งเตือนสั้น (ยกขึ้นจากพื้นมืด)
+            background = Ui.round(Ui.INK, Ui.dpf(a, 24f))                 // แจ้งเตือนสั้นสีเข้ม
             setPadding(Ui.dp(a, 18), Ui.dp(a, 10), Ui.dp(a, 18), Ui.dp(a, 10))
             elevation = Ui.dpf(a, 8f)
         }
@@ -191,7 +191,7 @@ object Overlay {
         val c = ctx()
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val card = Ui.card(c, 14, 24)
-        card.background = Ui.round(Ui.SURFACE, Ui.dpf(c, 24f), Ui.GLOW, Ui.dp(c, 1))
+        card.background = Ui.round(Color.WHITE, Ui.dpf(c, 24f), Ui.P200, Ui.dp(c, 1))
         card.elevation = Ui.dpf(c, 12f)
         val top = Ui.row(c)
         val orb = android.widget.ImageView(c).apply {

@@ -313,7 +313,7 @@ PERSONA = os.environ.get("PERSONA", "jarvis").strip().lower()
 if PERSONA not in ("jarvis", "friend"):
     PERSONA = "jarvis"
 BOT_NAME = os.environ.get("BOT_NAME", "").strip() or ("จาร์วิส" if PERSONA == "jarvis" else "ผู้ช่วย Huawei")
-BOOT_ANIM = _bool("BOOT_ANIM", "1")                                # ฉากบูต "SYSTEMS ONLINE" ตอนเปิดแอป
+BOOT_ANIM = _bool("BOOT_ANIM", "1")                                # ทักทายด้วยเสียงตอนเปิดแอป (0 = ปิด)
 BOOT_GREET_MIN = int(os.environ.get("BOOT_GREET_MIN", "60"))       # ทักทายออกเสียงตอนเปิดแอปได้ไม่บ่อยกว่ากี่นาที
 # เซิร์ฟเวอร์ JARVIS บนคอม (windows/jarvis_server.py) — สั่งงานคอมจากมือถือ
 #   ใส่ได้หลายที่ คั่นด้วย , เช่น http://100.101.102.103:8766,http://192.168.1.50:8766  (ตั้งด้วย bash set_pc.sh)

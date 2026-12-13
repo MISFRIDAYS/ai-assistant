@@ -25,7 +25,7 @@ STOP_WORDS = ("จบ", "พอแล้ว", "หยุด", "เลิกค�
 # คำจบที่ต้องพูดเป็นประโยคสั้นๆ ทั้งประโยค ("ขอบคุณครับ") — "เสร็จแล้วส่งให้แม่" ยังเป็นคำสั่ง
 STOP_PHRASES = re.compile(r"^(?:โอเค\s*)?(?:ขอบคุณ(?:มาก)?|ขอบใจ|เสร็จแล้ว|พอก่อน|ไม่มีอะไรแล้ว)"
                           r"\s*(?:นะ|ครับ|ค่ะ|คะ|จ้า|มาก|ผม|จาร์วิส|ผู้ช่วย|\s)*$")
-SESSION_STOP = threading.Event()   # แตะ ✕ บนแถบ JARVIS → จบช่วงสั่งงานต่อเนื่อง
+SESSION_STOP = threading.Event()   # แตะ ✕ / ปัดแผงผู้ช่วยลง → จบช่วงสั่งงานต่อเนื่อง
 SESSION_CHUNK = 15.0               # ฟังทีละช่วง (เช็คว่าผู้ใช้กด ✕ หรือยัง)
 SESSION_STRICT_AFTER = 45.0        # เงียบนานเกินนี้ → รับเฉพาะเสียงที่ถอดได้ชัด (กันเสียงทีวีในช่วงยาว)
 YES_WORDS = ("ใช่", "ตกลง", "ยืนยัน", "เอา", "ได้", "โอเค", "ok", "ส่งเลย", "ทำเลย", "อนุญาต")
@@ -80,7 +80,7 @@ class VoiceCtx:
         """เริ่มทำงาน (เรียก tool) → ถ้ายังไม่ได้พูดอะไร ให้ตอบรับทันที ผู้ใช้จะได้รู้ว่ากำลังทำ"""
         self.acting = True                       # กำลังสั่งงานเครื่อง → ห้ามนับเสียงตัวเอง ("โอเคครับ") เป็นการพูดแทรก
         self.steps = getattr(self, "steps", 0) + 1
-        ui.step(self.steps, ui.step_label(text))      # แถบ JARVIS: "⚙️ 2 · เข้าแชท"
+        ui.step(self.steps, ui.step_label(text))      # แผงผู้ช่วย: "⚙️ 2 · เข้าแชท"
         sp = self.speaker
         if sp is not None and sp.count == 0 and not getattr(sp, "_acked", False):
             sp._acked = True
@@ -294,7 +294,7 @@ def set_always(on):
 
 def listen_text(timeout=None, beep=True, max_seconds=15.0, accurate=True, check_owner=True, keep_ui=False):
     """ฟังจนผู้ใช้พูดจบ แล้วคืนข้อความ ("" ถ้าไม่มีใครพูดภายใน timeout)
-    keep_ui: อยู่ในช่วงสั่งงานต่อเนื่อง → เงียบแล้วไม่ต้องซ่อนแถบ JARVIS (ยังฟังอยู่)"""
+    keep_ui: อยู่ในช่วงสั่งงานต่อเนื่อง → เงียบแล้วไม่ต้องซ่อนแผงผู้ช่วย (ยังฟังอยู่)"""
     _idle = (lambda: ui.listening()) if keep_ui else ui.idle
     if beep:
         voice.beep()
@@ -674,7 +674,7 @@ def _clear_text(text):
 
 def conversation(ctx, first_text=None, follow_timeout=None):
     """คุยต่อเนื่อง: เรียกชื่อครั้งเดียว แล้วสั่งต่อได้เรื่อยๆ โดยไม่ต้องเรียกชื่อ
-    จบเมื่อ: พูด "พอแล้ว/ขอบคุณ/แค่นี้" · แตะ ✕ บนแถบ JARVIS · เงียบเกิน VOICE_SESSION_IDLE (2 นาที)"""
+    จบเมื่อ: พูด "พอแล้ว/ขอบคุณ/แค่นี้" · แตะ ✕ / ปัดแผงผู้ช่วยลง · เงียบเกิน VOICE_SESSION_IDLE (2 นาที)"""
     follow_timeout = follow_timeout or config.FOLLOWUP_SECONDS
     idle_limit = max(follow_timeout, config.VOICE_SESSION_IDLE) if session_on() else follow_timeout
     SESSION_STOP.clear()
@@ -752,7 +752,7 @@ def conversation(ctx, first_text=None, follow_timeout=None):
             ui.done(f"ได้{voice_profile.pol()} เรียก \"จาร์วิส\" ได้ตลอดนะ")
             voice.say(f"ได้{voice_profile.pol()} ไว้คุยกันใหม่นะ")
             return
-        ctx.steps = 0                         # นับขั้นตอนของคำสั่งนี้ใหม่ (แสดงบนแถบ JARVIS)
+        ctx.steps = 0                         # นับขั้นตอนของคำสั่งนี้ใหม่ (แสดงบนแผงผู้ช่วย)
         if config.QUICK_COMMANDS:
             tq = time.time()
             try:

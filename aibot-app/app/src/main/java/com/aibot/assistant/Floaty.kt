@@ -62,14 +62,6 @@ object Floaty {
         return screen(c)
     }
 
-    /** ตำแหน่งปุ่มลอยตอนนี้ (x, y, ขนาด) — ไว้วางแถบ JARVIS ข้างๆ · null = ไม่ได้แสดงอยู่ */
-    fun anchor(): Triple<Int, Int, Int>? {
-        val b = bubble ?: return null
-        val lp = bubbleLp ?: return null
-        if (b.visibility != View.VISIBLE) return null
-        return Triple(lp.x, lp.y, lp.width)
-    }
-
     /** บังคับให้ปุ่มอยู่ในจอเสมอ (กันหลุดไปค้างมุมจอ/ใต้แถบสถานะ แล้วลากคืนไม่ได้) */
     private fun clamp(c: Context, lp: WindowManager.LayoutParams, size: Int, snap: Boolean) {
         val (w, h) = screen(c)
@@ -119,7 +111,6 @@ object Floaty {
                     clamp(c, lp, size, snap = false)
                     trash?.alpha = if (overTrash(c, e.rawX, e.rawY)) 1f else 0.6f
                     try { wm?.updateViewLayout(b, lp) } catch (_: Exception) {}
-                    JarvisBar.follow()
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -132,7 +123,6 @@ object Floaty {
                     } else if (moved) {
                         clamp(c, lp, size, snap = true)
                         try { wm?.updateViewLayout(b, lp) } catch (_: Exception) {}
-                        JarvisBar.follow()
                         c.getSharedPreferences("app", Context.MODE_PRIVATE).edit()
                             .putInt("float_x", lp.x).putInt("float_y", lp.y).apply()
                     } else if (e.action == MotionEvent.ACTION_UP) togglePanel(c)
@@ -207,7 +197,7 @@ object Floaty {
     private var lastScreen: Pair<Int, Int>? = null      // ขนาดจอตอนวางปุ่มครั้งล่าสุด
 
     /** จอเปลี่ยนขนาด (หมุนจอ / แบ่งจอ / ต่อคีย์บอร์ด) → ปุ่มลอยอยู่ฝั่งเดิม ความสูงตามสัดส่วน ไม่หลุดขอบ
-     *  แผงพิมพ์และแถบ JARVIS ย้ายตาม (รอระบบหมุนเสร็จสักครู่ ขนาดหน้าต่างจะได้เป็นค่าใหม่) */
+     *  แผงพิมพ์และแผงผู้ช่วยย้ายตาม (รอระบบหมุนเสร็จสักครู่ ขนาดหน้าต่างจะได้เป็นค่าใหม่) */
     fun onScreenChanged(ctx: Context) {
         main.removeCallbacks(relayout)
         relayoutCtx = ctx.applicationContext
@@ -236,7 +226,7 @@ object Floaty {
                 try { wm?.updateViewLayout(p, pl) } catch (_: Exception) {}
             }
         }
-        JarvisBar.follow()
+        AssistantPanel.relayout()                     // แผงผู้ช่วยด้านล่างกว้างตามจอใหม่
     }
 
     private fun togglePanel(c: Context) { if (panel != null) closePanel() else openPanel(c) }
@@ -274,12 +264,12 @@ object Floaty {
         val card = Ui.card(c, 12, 20).apply { elevation = Ui.dpf(c, 12f) }
         // หัว: ชื่อ · ไมค์ · เปิดแอป · ปิด
         val head = Ui.row(c)
-        head.addView(Ui.text(c, "◈ JARVIS", 15f, true), Ui.lp(0, weight = 1f))
+        head.addView(Ui.text(c, "🤖 JARVIS", 15f, true), Ui.lp(0, weight = 1f))
         val mic = Ui.chip(c, "🎤 ไมค์") {}
         fun paintMic(on: Boolean) {
             lastMic = on
             mic.text = if (on) "ไมค์เปิด" else "ไมค์ปิด"
-            mic.background = Ui.round(if (on) Ui.OK_BG else 0x33F87171, Ui.dpf(c, 16f))
+            mic.background = Ui.round(if (on) 0x2216A34A else 0x22EF4444, Ui.dpf(c, 16f))
         }
         paintMic(lastMic)                           // สถานะล่าสุดที่รู้ก่อน แล้วถาม Python เบื้องหลัง (ไม่ให้จอค้างตอนบอทยุ่ง)
         worker.execute { val on = micOn(c); main.post { if (micBtn === mic) paintMic(on) } }
@@ -351,7 +341,7 @@ object Floaty {
             val user = m.role == "user"
             val t = Ui.text(c, m.text.take(400), 13.5f, false, if (user) Color.WHITE else Ui.TEXT, keepEmoji = true).apply {
                 setPadding(Ui.dp(c, 10), Ui.dp(c, 6), Ui.dp(c, 10), Ui.dp(c, 6))
-                background = Ui.round(if (user) Ui.P500 else Ui.SURFACE2, Ui.dpf(c, 14f))
+                background = Ui.round(if (user) Ui.P500 else Ui.P50, Ui.dpf(c, 14f))
             }
             val row = LinearLayout(c).apply { gravity = if (user) Gravity.END else Gravity.START }
             row.addView(t, Ui.lpm(c, w = ViewGroup.LayoutParams.WRAP_CONTENT))

@@ -126,12 +126,12 @@ def _show(title, content, ongoing=True):
     _submit(("show", title, content, ongoing))
 
 
-_SPEAK_EVERY = 0.25              # คำตอบที่สตรีมมาทีละคำ → อัปเดตแถบ JARVIS ไม่เกิน 4 ครั้ง/วิ (ไม่กระตุก)
+_SPEAK_EVERY = 0.25              # คำตอบที่สตรีมมาทีละคำ → อัปเดตแผงผู้ช่วยไม่เกิน 4 ครั้ง/วิ (ไม่กระตุก)
 _speak = {"t": 0.0}
 
 
 def _app(state, text=""):
-    """แอป APK: แถบ JARVIS ข้างปุ่มลอย / หัวแชทในแอป"""
+    """แอป APK: แผงผู้ช่วยด้านล่างจอ / หัวแชทในแอป"""
     if state != "speak":
         _speak["t"] = 0.0
     try:
@@ -183,7 +183,7 @@ def speaking(text):
     _show("🤖 ผู้ช่วย", text)
 
 
-# ชื่อเครื่องมือ/เจตนา → ภาษาไทยสั้นๆ สำหรับแถบ JARVIS ("⚙️ 2 · เข้าแชท")
+# ชื่อเครื่องมือ/เจตนา → ภาษาไทยสั้นๆ สำหรับแผงผู้ช่วย ("⚙️ 2 · เข้าแชท")
 _STEP_TH = {
     "open_app": "เปิดแอป", "close_app": "ปิดแอป", "open_chat": "เข้าแชท", "send_message": "ส่งข้อความ",
     "send_dm": "ส่งข้อความ", "send_here": "ส่งในแชทนี้", "reply": "ตอบกลับ", "send_file": "ส่งไฟล์",
@@ -210,7 +210,7 @@ def step_label(text):
 
 
 def step(n, text):
-    """ทำคำสั่งไปถึงขั้นไหนแล้ว → แถบ JARVIS ข้างปุ่มลอย"""
+    """ทำคำสั่งไปถึงขั้นไหนแล้ว → แผงผู้ช่วยด้านล่างจอ"""
     label = f"{n} · {text}" if n else str(text)
     if _hook("step", label):
         return None

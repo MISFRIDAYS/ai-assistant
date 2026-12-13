@@ -269,10 +269,10 @@ object Bridge {
 
     @JvmStatic fun away() { away(true) }
 
-    /** touch = false: แค่อ่านจอ (ไม่ต้องทำแถบ JARVIS ให้โปร่ง/รอ — แถบไม่อยู่ในผลอ่านจออยู่แล้ว) */
+    /** touch = false: แค่อ่านจอ (ไม่ต้องซ่อนแผงผู้ช่วย/รอ — แผงไม่อยู่ในผลอ่านจออยู่แล้ว) */
     fun away(touch: Boolean) {
         if (touch) actingUntil = System.currentTimeMillis() + 4000
-        if (touch && AssistantPanel.showing()) {        // แถบ/แผงผู้ช่วยลอยอยู่ → บังปุ่ม/ช่องพิมพ์ (แตะแล้วโดนแผงแทน)
+        if (touch && AssistantPanel.showing()) {        // แผงผู้ช่วยด้านล่างจอบังปุ่ม/ช่องพิมพ์ → ซ่อนก่อนแตะ (ไม่งั้นแตะโดนแผงแทน)
             val h = CountDownLatch(1)
             main.post { try { AssistantPanel.hideForAction() } finally { h.countDown() } }
             h.await(1, TimeUnit.SECONDS)

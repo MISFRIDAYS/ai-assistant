@@ -225,7 +225,7 @@ class SetupActivity : PageActivity() {
         item(Settings.canDrawOverlays(this), "🫧", "ป๊อปอัปลอยเหนือแอปอื่น", "แสดงการ์ดผู้ช่วยตอนฟัง/ตอบ/ขออนุญาต ขณะใช้แอปอื่น") {
             open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri()))
         }
-        item(isDefaultAssistant(), "◈", "JARVIS เป็นผู้ช่วยหลักของเครื่อง",
+        item(isDefaultAssistant(), "🤖", "JARVIS เป็นผู้ช่วยหลักของเครื่อง",
             "เรียก JARVIS จากทุกหน้าจอ (ปัดจากมุมจอ/กดค้างปุ่มโฮม แล้วแต่เครื่อง) — หน้าถัดไปเลือก 'ผู้ช่วยดิจิทัล' / 'แอปช่วยเหลือ' → JARVIS" +
                 "\nHuawei: ตั้งค่า → แอป → แอปเริ่มต้น → ผู้ช่วยด้วยเสียง (ถ้าเครื่องไม่มีเมนูนี้ ข้ามได้ — ยังเรียกด้วยคำว่า \"จาร์วิส\" ได้)") {
             openFirst(Intent("android.settings.MANAGE_DEFAULT_APPS_SETTINGS"), Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
@@ -682,7 +682,7 @@ class SettingsActivity : PageActivity() {
         section("✨ การแสดงผล")
         val prefs = getSharedPreferences("app", MODE_PRIVATE)
         val dc = card()
-        dc.addView(switchRow("แถบ JARVIS ข้างปุ่มลอย", "แสดงสถานะ/ขั้นตอน/คำตอบเล็กๆ ขณะใช้แอปอื่น (ไม่บังแอป)", prefs.getBoolean("popup", true)) { _, on ->
+        dc.addView(switchRow("ป๊อปอัปลอย / แผงผู้ช่วย", "แสดงตอนฟัง/ตอบขณะใช้แอปอื่น", prefs.getBoolean("popup", true)) { _, on ->
             prefs.edit().putBoolean("popup", on).apply()
         })
         dc.addView(switchRow("เปิดเครื่องแล้วเริ่มเอง", "", prefs.getBoolean("autostart", true)) { _, on ->
@@ -763,11 +763,11 @@ class SettingsActivity : PageActivity() {
             "ใช้ตัวกรองเสียงของเครื่อง: ฟังชัดขึ้น เรียกจากไกลได้ พูด \"หยุด\" ตอนจาร์วิสพูดได้ · " +
                 "สลับโหมดครั้งแรกต้องลงทะเบียนเสียงใหม่ (ลายเสียงของแต่ละโหมดเก็บไว้ สลับกลับไม่ต้องสอนซ้ำ)",
             env["MIC_CLEAN"] != "0") { _, on -> put("MIC_CLEAN", if (on) null else "0") })
-        section("◈ JARVIS · คอมพิวเตอร์")
+        section("🤖 JARVIS · คอมพิวเตอร์")
         val jc = card()
         jc.addView(switchRow("บุคลิก JARVIS", "สุภาพ ฉลาด เรียกคุณว่า \"บอส\" · ปิด = คุยแบบเพื่อนสนิท",
             (env["PERSONA"] ?: "jarvis") != "friend") { _, on -> put("PERSONA", if (on) "jarvis" else "friend"); Theme.jarvis = on })
-        jc.addView(switchRow("ฉากบูต + ทักทาย", "เปิดแอปแล้วขึ้น SYSTEMS ONLINE และทักทายพร้อมสรุปแบต/นัดถัดไป/สถานะคอม",
+        jc.addView(switchRow("ทักทายตอนเปิดแอป", "เปิดแอปแล้วทักทายด้วยเสียง พร้อมสรุปแบต/นัดถัดไป/สถานะคอม",
             env["BOOT_ANIM"] != "0") { _, on -> put("BOOT_ANIM", if (on) "1" else "0"); Theme.bootAnim = on })
         jc.addView(switchRow("เสียง AI แบบ JARVIS", "เสียงทุ้ม สุขุม + เอฟเฟกต์ผู้ช่วย AI (ทำในเครื่อง ไม่ใช้เน็ต) · ปิด = เสียงพูดปกติ",
             env["VOICE_FX"] != "0") { _, on -> put("VOICE_FX", if (on) "1" else "0"); JarvisVoice.enabled = on })
@@ -830,8 +830,8 @@ class LogActivity : PageActivity() {
         }
         box.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(r) })
         val card = Ui.card(this, 14, 18)
-        card.background = Ui.round(0xFF04061A.toInt(), Ui.dpf(this, 18f), Ui.P200, Ui.dp(this, 1))
-        tv = Ui.text(this, "กำลังโหลด…", 11f, false, 0xFFC7D2FE.toInt(), keepEmoji = true).apply {
+        card.background = Ui.round(0xFF1E1433.toInt(), Ui.dpf(this, 18f))
+        tv = Ui.text(this, "กำลังโหลด…", 11f, false, 0xFFE9E3FF.toInt(), keepEmoji = true).apply {
             typeface = Typeface.MONOSPACE; setTextIsSelectable(true)
         }
         card.addView(tv)
