@@ -171,8 +171,10 @@ function doPost(e) {
   const result = saveEvent_(calendar, job, user.legacy ? 'job_' + job.jobNo : 'job_' + p.token.slice(0, 8) + '_' + job.jobNo);
   return page_((result.updated ? '🔄 อัปเดตนัดแล้ว' : '✅ ลงปฏิทินแล้ว') + ': งาน #' + esc_(job.jobNo),
     '<p>ปฏิทินของ <b>' + esc_(user.name) + '</b></p>' + preview_(job) +
-    '<p><a href="' + result.link + '" target="_blank">เปิดใน Google Calendar</a></p>' +
-    '<p style="color:#888">ปิดแท็บนี้ได้เลย</p>' + debug_(p.text, !job.customer));
+    '<p><a href="' + result.link + '" target="_blank" style="display:inline-block;background:#1a73e8;color:#fff;' +
+      'font-size:20px;padding:14px 22px;border-radius:8px;text-decoration:none">📅 เปิด Google Calendar (โหลดใหม่ล่าสุด)</a></p>' +
+    '<p style="color:#888">นัดถูกบันทึกในปฏิทินแล้วตอนนี้ แอปปฏิทินในมือถือจะอัปเดตเองภายในไม่กี่วินาที ' +
+      '(ถ้ายังไม่ขึ้น: แอป Google Calendar → ☰ → รีเฟรช) ปิดแท็บนี้ได้เลย</p>' + debug_(p.text, !job.customer));
 }
 
 function saveEvent_(calendar, job, key) {
