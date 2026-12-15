@@ -65,26 +65,21 @@ function processJoyFixEmails() {
   const labelReview = getOrCreateLabel_(CONFIG.labelReview);
 
   const threads = GmailApp.search(CONFIG.gmailQuery, 0, 50);
-  threads.forEach(thread => {
+  threads.reverse().forEach(thread => { // เก่าไปใหม่ อีเมลอัปเดตล่าสุดจะทับของเก่า
     thread.getMessages().forEach(msg => {
       const id = msg.getId();
       if (done.has(id)) return;
-
       const job = parseJobEmail(msg.getSubject(), msg.getPlainBody(), msg.getDate());
-      if (!job.start) {
-        thread.addLabel(labelReview);
-        Logger.log('อ่านวันที่ไม่ได้: ' + msg.getSubject());
-      } else {
-        createEvent_(calendar, job, thread.getId());
-        thread.addLabel(labelDone);
-        Logger.log('ลงปฏิทินแล้ว: ' + job.title + ' @ ' + job.start);
-      }
+      const ok = saveJob_(calendar, props, job, thread.getId());
+      thread.addLabel(ok ? labelDone : labelReview);
+      Logger.log((ok ? 'ลงปฏิทินแล้ว: ' : 'ต้องตรวจเอง: ') + (job.title || msg.getSubject()));
       done.add(id);
     });
   });
 
   // เก็บรายการอีเมลที่ทำแล้วไว้ไม่ให้ลงซ้ำ (เก็บล่าสุด 1000 รายการ)
   props.setProperty('doneIds', JSON.stringify(Array.from(done).slice(-1000)));
+  cleanupOldJobs_(props);
 }
 
 /** ทดสอบ: อ่านอีเมล JoyFix ล่าสุดแล้วแสดงค่าที่อ่านได้ โดยยังไม่ลงปฏิทิน */
@@ -96,24 +91,72 @@ function testWithLatestEmail() {
   }
   const msg = threads[0].getMessages().pop();
   Logger.log('หัวข้อ: ' + msg.getSubject());
-  Logger.log(JSON.stringify(parseJobEmail(msg.getSubject(), msg.getPlainBody(), msg.getDate()), null, 2));
+  const job = parseJobEmail(msg.getSubject(), msg.getPlainBody(), msg.getDate());
+  Logger.log('ชื่อนัด: ' + job.title);
+  Logger.log('วันที่: ' + (job.start || 'อ่านไม่ได้') + (job.allDay ? ' (ทั้งวัน)' : ''));
+  Logger.log('รายละเอียดในนัด:\n' + buildDescription_(job.fields, threads[0].getId()));
 }
 
-function createEvent_(calendar, job, threadId) {
-  const lines = [];
-  if (job.jobNo) lines.push('เลขที่งาน: ' + job.jobNo);
-  if (job.customer) lines.push('ลูกค้า: ' + job.customer);
-  if (job.phone) lines.push('โทร: ' + job.phone);
-  if (job.address) lines.push('ที่อยู่: ' + job.address);
-  if (job.detail) lines.push('รายละเอียด: ' + job.detail);
-  lines.push('', 'อีเมลต้นฉบับ: https://mail.google.com/mail/u/0/#all/' + threadId);
-  const options = { description: lines.join('\n'), location: job.address || '' };
+/**
+ * งานใหม่ → สร้างนัด / เลขที่งานเดิม → อัปเดตนัดเดิม (เช่น มีหมายเหตุหรือราคาเพิ่ม)
+ * คืนค่า false ถ้าไม่มีทั้งวันนัดและนัดเดิม
+ */
+function saveJob_(calendar, props, job, threadId) {
+  const key = job.fields.jobNo ? 'job_' + job.fields.jobNo : null;
+  const saved = key ? JSON.parse(props.getProperty(key) || 'null') : null;
+  let event = saved ? calendar.getEventById(saved.eventId) : null;
 
-  const event = job.allDay
-    ? calendar.createAllDayEvent(job.title, job.start, options)
-    : calendar.createEvent(job.title, job.start, job.end, options);
-  event.removeAllReminders();
-  CONFIG.reminderMinutes.forEach(m => event.addPopupReminder(m));
+  // รวมข้อมูลเดิมกับข้อมูลใหม่ (ค่าที่ว่างในอีเมลใหม่จะใช้ค่าเดิม)
+  const fields = Object.assign({}, saved ? saved.fields : {});
+  Object.keys(job.fields).forEach(k => { if (job.fields[k]) fields[k] = job.fields[k]; });
+  const title = buildTitle_(fields) || job.title;
+  const description = buildDescription_(fields, threadId);
+
+  if (event) {
+    event.setTitle(title);
+    event.setDescription(description);
+    if (job.start) {
+      if (job.allDay) event.setAllDayDate(job.start);
+      else event.setTime(job.start, job.end);
+    }
+  } else if (job.start) {
+    event = job.allDay
+      ? calendar.createAllDayEvent(title, job.start, { description: description })
+      : calendar.createEvent(title, job.start, job.end, { description: description });
+    event.removeAllReminders();
+    CONFIG.reminderMinutes.forEach(m => event.addPopupReminder(m));
+  } else {
+    return false;
+  }
+
+  if (key) props.setProperty(key, JSON.stringify({ eventId: event.getId(), fields: fields, updated: Date.now() }));
+  return true;
+}
+
+function buildTitle_(f) {
+  const parts = [];
+  if (f.jobNo) parts.push('#' + f.jobNo);
+  if (f.customer) parts.push(f.customer);
+  if (f.jobType) parts.push('· ' + f.jobType);
+  return parts.length ? 'JoyFix ' + parts.join(' ') : '';
+}
+
+function buildDescription_(f, threadId) {
+  const lines = [];
+  SHOW_FIELDS.forEach(([k, label]) => { if (f[k]) lines.push(label + ': ' + f[k]); });
+  if (f.workNote) lines.push('', 'หมายเหตุการทำงาน:', f.workNote);
+  lines.push('', 'อีเมลต้นฉบับ: https://mail.google.com/mail/u/0/#all/' + threadId);
+  return lines.join('\n');
+}
+
+/** ลบข้อมูลงานที่ไม่ได้อัปเดตเกิน 120 วัน (นัดในปฏิทินยังอยู่) */
+function cleanupOldJobs_(props) {
+  const cutoff = Date.now() - 120 * 86400000;
+  const all = props.getProperties();
+  Object.keys(all).forEach(k => {
+    if (k.indexOf('job_') !== 0) return;
+    try { if (JSON.parse(all[k]).updated < cutoff) props.deleteProperty(k); } catch (e) { props.deleteProperty(k); }
+  });
 }
 
 function getOrCreateLabel_(name) {
@@ -124,14 +167,27 @@ function getOrCreateLabel_(name) {
 // ส่วนอ่านข้อมูลจากอีเมล (แก้คำค้นตรงนี้ถ้าอีเมล JoyFix ใช้คำอื่น)
 // ---------------------------------------------------------------------------
 
+// ข้อมูลที่จะใส่ในนัด: [ชื่อในโค้ด, ชื่อที่แสดง] (หมายเหตุการทำงานแสดงแยกด้านล่าง)
+const SHOW_FIELDS = [
+  ['jobNo', 'เลขที่งาน'],
+  ['customer', 'ชื่อลูกค้า'],
+  ['jobType', 'ชนิดของงาน'],
+  ['subTotal', 'รวมราคา'],
+  ['vat', 'รวมภาษี'],
+  ['total', 'ราคาสุทธิ'],
+];
+
+// คำนำหน้าที่ใช้หาแต่ละค่าในอีเมล เรียงจากที่ต้องการที่สุด
 const FIELD_LABELS = {
-  jobNo: ['เลขที่งาน', 'หมายเลขงาน', 'รหัสงาน', 'เลขงาน', 'Job No', 'Job ID', 'Job #', 'Order No', 'Ticket'],
-  customer: ['ชื่อลูกค้า', 'ลูกค้า', 'ผู้ติดต่อ', 'Customer', 'Name'],
-  phone: ['เบอร์โทรศัพท์', 'เบอร์โทร', 'โทรศัพท์', 'โทร', 'Phone', 'Tel'],
-  address: ['ที่อยู่', 'สถานที่', 'สถานที่ซ่อม', 'Address', 'Location'],
-  detail: ['รายละเอียดงาน', 'รายละเอียด', 'อาการ', 'ปัญหา', 'ประเภทงาน', 'บริการ', 'Detail', 'Description', 'Service'],
-  date: ['วันที่นัดหมาย', 'วันนัดหมาย', 'วันที่นัด', 'วันนัด', 'นัดหมาย', 'วันที่เข้างาน', 'วันที่ให้บริการ', 'วันที่', 'Date', 'Appointment'],
-  time: ['เวลานัดหมาย', 'เวลานัด', 'เวลาเข้างาน', 'เวลา', 'Time'],
+  jobNo: ['เลขที่งาน', 'Job No'],
+  customer: ['ชื่อลูกค้า', 'Customer'],
+  jobType: ['ชนิดของงาน', 'ประเภทของงาน', 'ประเภทงาน'],
+  subTotal: ['รวมราคา/Sub Total', 'Sub Total'],
+  vat: ['รวมภาษี/Total VAT', 'Total VAT'],
+  total: ['ราคาสุทธิ/Total', 'ราคาสุทธิ', 'Grand Total'],
+  workNote: ['หมายเหตุการทำงาน'],
+  date: ['วันที่นัดหมาย', 'วันนัดหมาย', 'วันที่นัด', 'วันนัด', 'Appointment'],
+  time: ['เวลานัดหมาย', 'เวลานัด', 'เวลา'],
 };
 
 const TH_MONTHS = [
@@ -142,27 +198,21 @@ const TH_MONTHS = [
 const EN_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
 /**
- * อ่านอีเมลหนึ่งฉบับ คืนค่า { title, start, end, allDay, jobNo, customer, phone, address, detail }
+ * อ่านอีเมลหนึ่งฉบับ คืนค่า { title, start, end, allDay, fields: { jobNo, customer, jobType, subTotal, vat, total, workNote } }
  * start = null ถ้าหาวันที่นัดไม่เจอ
  */
 function parseJobEmail(subject, body, receivedAt) {
-  const text = String(body || '').replace(/\r/g, '').replace(/ /g, ' ');
-  const job = {
-    jobNo: findField_(text, FIELD_LABELS.jobNo),
-    customer: findField_(text, FIELD_LABELS.customer),
-    phone: findField_(text, FIELD_LABELS.phone),
-    address: findField_(text, FIELD_LABELS.address),
-    detail: findField_(text, FIELD_LABELS.detail),
-  };
+  const text = String(body || '').replace(/\r/g, '').replace(/\u00a0/g, ' ');
+  const fields = {};
+  Object.keys(FIELD_LABELS).forEach(k => {
+    if (k !== 'date' && k !== 'time') fields[k] = findField_(text, FIELD_LABELS[k]);
+  });
+  const job = { fields: fields, start: null, end: null, allDay: false };
 
-  // หาวันที่: บรรทัดที่มีคำว่า "วันที่นัด" ฯลฯ ก่อน ถ้าไม่มีค่อยหาทั้งอีเมล แล้วหัวข้ออีเมล
+  // วันนัด: อ่านจากบรรทัด "วันนัดหมาย" เท่านั้น (ไม่เดาจากวันที่อื่นในอีเมล เช่น วันรับงาน)
   const dateLine = findField_(text, FIELD_LABELS.date);
-  const ref = receivedAt || new Date();
-  const date = findDate_(dateLine || '', ref) || findDate_(text, ref) || findDate_(subject || '', ref);
-
-  // หาเวลา: บรรทัด "เวลา" ก่อน แล้วค่อยดูในบรรทัดวันที่ แล้วทั้งอีเมล (ตัดวันที่ออกก่อนจะได้ไม่สับสน)
-  const timeLine = findField_(text, FIELD_LABELS.time);
-  const time = findTime_(timeLine || '') || findTime_(stripDates_(dateLine || '')) || findTime_(stripDates_(text));
+  const date = findDate_(dateLine, receivedAt || new Date());
+  const time = findTime_(findField_(text, FIELD_LABELS.time)) || findTime_(stripDates_(dateLine));
 
   if (date) {
     if (time) {
@@ -171,16 +221,13 @@ function parseJobEmail(subject, body, receivedAt) {
         ? new Date(date.y, date.m, date.d, time.h2, time.m2)
         : new Date(job.start.getTime() + CONFIG.defaultDurationMinutes * 60000);
       if (job.end <= job.start) job.end = new Date(job.start.getTime() + CONFIG.defaultDurationMinutes * 60000);
-      job.allDay = false;
     } else if (CONFIG.allDayIfNoTime) {
       job.start = new Date(date.y, date.m, date.d);
       job.allDay = true;
     }
   }
-  if (!job.start) job.start = null;
 
-  const who = [job.jobNo, job.customer].filter(Boolean).join(' ');
-  job.title = 'JoyFix: ' + (who || job.detail || String(subject || 'งานใหม่').trim());
+  job.title = buildTitle_(fields) || 'JoyFix: ' + String(subject || 'งานใหม่').trim();
   return job;
 }
 
