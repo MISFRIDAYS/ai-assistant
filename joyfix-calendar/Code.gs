@@ -31,6 +31,14 @@ const CONFIG = {
   labelReview: 'JoyFix/ต้องตรวจ',
 
   timeZone: 'Asia/Bangkok',
+
+  // ลงปฏิทินเฉพาะงานที่มีชื่อเราในช่องผู้ซ่อม / มอบหมาย (ดู ASSIGNEE_LABELS ด้านล่าง)
+  // ใส่ชื่อที่ใช้ใน JoyFix (ชื่อจริง หรือ ชื่อจริง+นามสกุล) ใส่ได้หลายชื่อ เช่น ['ยศกร', 'ช่างโอ๊ต']
+  myNames: ['ยศกร'],
+
+  // งานที่อีเมลไม่บอกว่ามอบหมายให้ใคร: false = ไม่ลงปฏิทิน (ติดป้าย "ต้องตรวจ" ให้ดูเอง)
+  includeIfNoAssignee: false,
+  labelNotMine: 'JoyFix/งานคนอื่น',
 };
 
 // ---------------------------------------------------------------------------
@@ -57,22 +65,34 @@ function stopAutomation() {
   Logger.log('หยุดการทำงานอัตโนมัติแล้ว');
 }
 
+/** ล้างประวัติแล้วอ่านอีเมล JoyFix ใหม่ทั้งหมด (ใช้หลังแก้ CONFIG) ไม่สร้างนัดซ้ำกับงานที่ลงไว้แล้ว */
+function resetAndRerun() {
+  PropertiesService.getScriptProperties().deleteProperty('doneIds');
+  [CONFIG.labelDone, CONFIG.labelReview, CONFIG.labelNotMine].forEach(name => {
+    const label = GmailApp.getUserLabelByName(name);
+    if (label) label.getThreads(0, 100).forEach(t => t.removeLabel(label));
+  });
+  processJoyFixEmails();
+}
+
 function processJoyFixEmails() {
   const props = PropertiesService.getScriptProperties();
   const done = new Set(JSON.parse(props.getProperty('doneIds') || '[]'));
   const calendar = CalendarApp.getCalendarById(CONFIG.calendarId) || CalendarApp.getDefaultCalendar();
   const labelDone = getOrCreateLabel_(CONFIG.labelDone);
   const labelReview = getOrCreateLabel_(CONFIG.labelReview);
+  const labelNotMine = getOrCreateLabel_(CONFIG.labelNotMine);
 
   const threads = GmailApp.search(CONFIG.gmailQuery, 0, 50);
+  Logger.log('พบอีเมล JoyFix ' + threads.length + ' เธรด');
   threads.reverse().forEach(thread => { // เก่าไปใหม่ อีเมลอัปเดตล่าสุดจะทับของเก่า
     thread.getMessages().forEach(msg => {
       const id = msg.getId();
       if (done.has(id)) return;
       const job = parseJobEmail(msg.getSubject(), msg.getPlainBody(), msg.getDate());
-      const ok = saveJob_(calendar, props, job, thread.getId());
-      thread.addLabel(ok ? labelDone : labelReview);
-      Logger.log((ok ? 'ลงปฏิทินแล้ว: ' : 'ต้องตรวจเอง: ') + (job.title || msg.getSubject()));
+      const result = saveJob_(calendar, props, job, thread.getId());
+      thread.addLabel(result === 'saved' ? labelDone : result === 'notMine' ? labelNotMine : labelReview);
+      Logger.log(result + ': ' + (job.title || msg.getSubject()) + ' | ผู้รับผิดชอบ: ' + (job.assignee || '-'));
       done.add(id);
     });
   });
@@ -94,17 +114,30 @@ function testWithLatestEmail() {
   const job = parseJobEmail(msg.getSubject(), msg.getPlainBody(), msg.getDate());
   Logger.log('ชื่อนัด: ' + job.title);
   Logger.log('วันที่: ' + (job.start || 'อ่านไม่ได้') + (job.allDay ? ' (ทั้งวัน)' : ''));
+  Logger.log('ผู้รับผิดชอบ: ' + (job.assignee || 'ไม่พบในอีเมล') + ' → ' +
+    (job.mine === true ? 'งานของเรา ✅' : job.mine === false ? 'งานคนอื่น ❌ ไม่ลงปฏิทิน' : 'ไม่รู้ว่าของใคร'));
   Logger.log('รายละเอียดในนัด:\n' + buildDescription_(job.fields, threads[0].getId()));
+  // ข้อความในอีเมล (ส่งส่วนนี้ให้คนช่วยปรับสคริปต์ได้ ปิดชื่อ/เบอร์ลูกค้าก่อน)
+  Logger.log('---- ข้อความในอีเมล (1500 ตัวอักษรแรก) ----\n' + msg.getPlainBody().slice(0, 1500));
 }
 
 /**
- * งานใหม่ → สร้างนัด / เลขที่งานเดิม → อัปเดตนัดเดิม (เช่น มีหมายเหตุหรือราคาเพิ่ม)
- * คืนค่า false ถ้าไม่มีทั้งวันนัดและนัดเดิม
+ * งานใหม่ของเรา → สร้างนัด / เลขที่งานเดิม → อัปเดตนัดเดิม (เช่น มีหมายเหตุหรือราคาเพิ่ม)
+ * งานที่มอบหมายให้คนอื่น → ไม่ลง (ถ้าเคยลงไว้แล้วแต่ย้ายไปให้คนอื่น จะลบนัดออก)
+ * คืนค่า 'saved' | 'notMine' | 'review'
  */
 function saveJob_(calendar, props, job, threadId) {
   const key = job.fields.jobNo ? 'job_' + job.fields.jobNo : null;
   const saved = key ? JSON.parse(props.getProperty(key) || 'null') : null;
   let event = saved ? calendar.getEventById(saved.eventId) : null;
+
+  if (job.mine === false) {
+    if (event) event.deleteEvent();
+    if (key) props.deleteProperty(key);
+    return 'notMine';
+  }
+  // ไม่รู้ว่าของใคร: อัปเดตได้เฉพาะงานที่เคยลงไว้แล้ว (แปลว่าเคยยืนยันว่าเป็นของเรา)
+  if (job.mine == null && !event && !CONFIG.includeIfNoAssignee) return 'review';
 
   // รวมข้อมูลเดิมกับข้อมูลใหม่ (ค่าที่ว่างในอีเมลใหม่จะใช้ค่าเดิม)
   const fields = Object.assign({}, saved ? saved.fields : {});
@@ -126,11 +159,11 @@ function saveJob_(calendar, props, job, threadId) {
     event.removeAllReminders();
     CONFIG.reminderMinutes.forEach(m => event.addPopupReminder(m));
   } else {
-    return false;
+    return 'review';
   }
 
   if (key) props.setProperty(key, JSON.stringify({ eventId: event.getId(), fields: fields, updated: Date.now() }));
-  return true;
+  return 'saved';
 }
 
 function buildTitle_(f) {
@@ -190,6 +223,10 @@ const FIELD_LABELS = {
   time: ['เวลานัดหมาย', 'เวลานัด', 'เวลา'],
 };
 
+// ช่องที่บอกว่างานนี้เป็นของใคร (ถ้ามีชื่อเราในช่องใดช่องหนึ่ง = งานของเรา)
+// หมายเหตุ: ไม่นับช่อง "ผู้รับ" (คนรับงานหน้าร้าน) ถ้าอยากนับด้วย ให้เพิ่ม 'ผู้รับ' ในรายการนี้
+const ASSIGNEE_LABELS = ['ผู้ซ่อม', 'มอบหมายให้', 'มอบหมายงานให้', 'ผู้ได้รับมอบหมาย', 'ผู้รับผิดชอบ', 'ช่างผู้รับผิดชอบ', 'ช่าง', 'Assigned to', 'Technician'];
+
 const TH_MONTHS = [
   ['มกราคม', 'ม.ค.'], ['กุมภาพันธ์', 'ก.พ.'], ['มีนาคม', 'มี.ค.'], ['เมษายน', 'เม.ย.'],
   ['พฤษภาคม', 'พ.ค.'], ['มิถุนายน', 'มิ.ย.'], ['กรกฎาคม', 'ก.ค.'], ['สิงหาคม', 'ส.ค.'],
@@ -208,6 +245,11 @@ function parseJobEmail(subject, body, receivedAt) {
     if (k !== 'date' && k !== 'time') fields[k] = findField_(text, FIELD_LABELS[k]);
   });
   const job = { fields: fields, start: null, end: null, allDay: false };
+
+  // งานนี้ของใคร: mine = true (ของเรา) / false (ของคนอื่น) / null (อีเมลไม่บอก)
+  const assignees = ASSIGNEE_LABELS.map(l => findField_(text, [l])).filter(Boolean);
+  job.assignee = assignees.join(', ');
+  job.mine = assignees.length ? assignees.some(isMyName_) : null;
 
   // วันนัด: อ่านจากบรรทัด "วันนัดหมาย" เท่านั้น (ไม่เดาจากวันที่อื่นในอีเมล เช่น วันรับงาน)
   const dateLine = findField_(text, FIELD_LABELS.date);
@@ -233,7 +275,7 @@ function parseJobEmail(subject, body, receivedAt) {
 
 /** หาค่าหลังคำนำหน้า เช่น "ที่อยู่: 123 ถนน..." หรือ "ที่อยู่" แล้วค่าอยู่บรรทัดถัดไป */
 function findField_(text, labels) {
-  const lines = text.split('\n').map(s => s.trim());
+  const lines = text.split(/[\n\t]/).map(s => s.trim()); // แยกทั้งบรรทัดและช่องตาราง
   for (const label of labels) {
     const re = new RegExp('^[\\-*•\\s]*' + escapeRe_(label) + '(?:\\s*[:：\\-]\\s*|\\s+|$)(.*)$', 'i');
     for (let i = 0; i < lines.length; i++) {
@@ -297,6 +339,11 @@ function stripDates_(s) {
   return s
     .replace(/\d{4}-\d{1,2}-\d{1,2}/g, ' ')
     .replace(/\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}/g, ' ');
+}
+
+function isMyName_(value) {
+  const v = String(value).replace(/\s+/g, '').toLowerCase();
+  return CONFIG.myNames.some(n => n && v.indexOf(String(n).replace(/\s+/g, '').toLowerCase()) !== -1);
 }
 
 function escapeRe_(s) {
