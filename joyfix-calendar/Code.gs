@@ -1,270 +1,191 @@
 /**
- * JoyFix → Google Calendar
+ * JoyFix → Google Calendar (ปุ่มกดส่งทีละงาน)
  *
- * อีเมลจาก JoyFix มีลิงก์สั้น (เช่น http://jfix.me/xxxx) ที่พาไปหน้า "ตรวจสอบสถานะงาน"
- * สคริปต์นี้จะ:
- *   1. หาลิงก์ JoyFix ในอีเมลใหม่ แล้วจำงานนั้นไว้ติดตาม
- *   2. เปิดหน้าสถานะงานเป็นระยะ ๆ อ่าน เลขที่งาน ลูกค้า ชนิดงาน วันนัดหมาย ผู้ทำงาน รายการ/ราคา
- *   3. ลงปฏิทินเฉพาะงานที่มีชื่อเรา (myNames) ในช่อง ผู้เริ่มต้นงาน / ผู้ดำเนินการเสร็จ / ผู้ปิดงาน
- *      งานที่ยังไม่มีใครรับ จะรอเช็กใหม่จนกว่าจะมีชื่อคนทำ
+ * เปิดหน้ารายละเอียดงานใน JoyFix แล้วกดบุ๊กมาร์ก "ส่งเข้าปฏิทิน"
+ * บุ๊กมาร์กจะส่งข้อความบนหน้าจอมาที่สคริปต์นี้ สคริปต์อ่าน เลขที่งาน ลูกค้า ชนิดงาน วันนัดหมาย
+ * ราคา และหมายเหตุการทำงาน แล้วลงนัดใน Google Calendar (กดซ้ำงานเดิม = อัปเดตนัดเดิม ไม่ซ้ำ)
  *
- * วิธีใช้: วางโค้ดใน script.google.com → รัน testWithLatestEmail → รัน setup (ครั้งเดียว)
+ * ติดตั้ง (ทำครั้งเดียว ดู README.md):
+ *   1. วางโค้ดนี้ใน script.google.com แล้วบันทึก
+ *   2. ทำให้ใช้งานได้ → การทำให้ใช้งานได้รายการใหม่ → เว็บแอป
+ *      ดำเนินการในฐานะ: ฉัน / ผู้ที่มีสิทธิ์เข้าถึง: ทุกคน
+ *   3. รันฟังก์ชัน makeBookmarklet → คัดลอกโค้ดบุ๊กมาร์กจาก log ไปสร้างบุ๊กมาร์กใน Chrome
  */
 
 const CONFIG = {
-  // คำค้นหาอีเมล JoyFix ใน Gmail (อีเมลที่มีลิงก์ jfix.me)
-  gmailQuery: '(jfix.me OR "public.repair.status") newer_than:14d',
-
-  // ชื่อเราใน JoyFix (ใส่ได้หลายชื่อ เช่น ['ยศกร', 'โอ๊ต'])
-  myNames: ['ยศกร'],
-
-  // ช่องบนหน้าสถานะงานที่บอกว่าใครทำงานนี้ ถ้ามีชื่อเราในช่องใดช่องหนึ่ง = งานของเรา
-  // ("ผู้รับงาน" คือคนรับงานหน้าร้าน ไม่นับ ถ้าอยากนับด้วยให้เพิ่ม 'ผู้รับงาน')
-  workerFields: ['ผู้เริ่มต้นงาน', 'ผู้ดำเนินการเสร็จ', 'ผู้ปิดงาน'],
-
-  // ปฏิทินที่จะลงนัด: 'primary' = ปฏิทินหลัก
+  // ปฏิทินที่จะลงนัด: 'primary' = ปฏิทินหลักของบัญชีที่ติดตั้งสคริปต์
   calendarId: 'primary',
 
-  // แจ้งเตือนก่อนนัด (นาที) — นัดเป็นแบบทั้งวัน เช่น [720] = เที่ยงของวันก่อนหน้า
+  // ชื่อเราใน JoyFix: ถ้าช่อง "ผู้ซ่อม" เป็นชื่อคนอื่น จะเตือนก่อนลงปฏิทิน
+  myNames: ['ยศกร'],
+
+  // แจ้งเตือนก่อนนัด (นาที) นัดเป็นแบบทั้งวัน: 720 = เที่ยงของวันก่อนหน้า
   reminderMinutes: [720],
-
-  // เช็กหน้าสถานะของแต่ละงานซ้ำทุกกี่นาที และติดตามนานสุดกี่วัน
-  recheckMinutes: 30,
-  trackDays: 30,
-
-  labelSeen: 'JoyFix/อ่านแล้ว',
 };
 
 // ---------------------------------------------------------------------------
-// ปุ่มที่ใช้ (เลือกชื่อฟังก์ชันแล้วกด "เรียกใช้")
+// ติดตั้ง
 // ---------------------------------------------------------------------------
 
-/** รันครั้งเดียว: ตั้งให้ทำงานเองทุก 15 นาที */
-function setup() {
-  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('processJoyFix').timeBased().everyMinutes(15).create();
-  processJoyFix();
-  Logger.log('ติดตั้งเรียบร้อย ระบบจะทำงานเองทุก 15 นาที');
+/** สร้างโค้ดบุ๊กมาร์ก (รันหลังจากทำให้ใช้งานได้เป็นเว็บแอปแล้ว) */
+function makeBookmarklet() {
+  const url = ScriptApp.getService().getUrl();
+  if (!url) {
+    Logger.log('ยังไม่ได้ทำให้ใช้งานได้เป็นเว็บแอป: กด "ทำให้ใช้งานได้" → "การทำให้ใช้งานได้รายการใหม่" → เว็บแอป ก่อน');
+    return;
+  }
+  const code = "javascript:(function(){var U='" + url + "',K='" + getToken_() + "';" +
+    "var t=document.body.innerText;" +
+    "for(var i=0;i<frames.length;i++){try{t+='\\n'+frames[i].document.body.innerText}catch(e){}}" +
+    "var f=document.createElement('form');f.method='POST';f.action=U;f.target='_blank';f.style.display='none';" +
+    "[['token',K],['text',t.slice(0,300000)],['page',location.href]].forEach(function(p){" +
+    "var x=document.createElement('textarea');x.name=p[0];x.value=p[1];f.appendChild(x)});" +
+    "document.body.appendChild(f);f.submit();f.remove()})();";
+  Logger.log('คัดลอกบรรทัดถัดไปทั้งบรรทัด ไปใส่ในช่อง URL ของบุ๊กมาร์ก:\n' + code);
 }
 
-/** หยุดการทำงานอัตโนมัติ */
+/** เปลี่ยนรหัสลับ (ถ้าเผลอแชร์บุ๊กมาร์กให้คนอื่น) แล้วรัน makeBookmarklet ใหม่ */
+function resetToken() {
+  PropertiesService.getScriptProperties().deleteProperty('token');
+  Logger.log('เปลี่ยนรหัสลับแล้ว รัน makeBookmarklet แล้วสร้างบุ๊กมาร์กใหม่');
+}
+
+/** หยุดตัวตั้งเวลาเก่า (ระบบอ่านอีเมลรุ่นก่อน) ถ้ายังมีอยู่ */
 function stopAutomation() {
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
-  Logger.log('หยุดการทำงานอัตโนมัติแล้ว');
+  Logger.log('ลบตัวตั้งเวลาทั้งหมดแล้ว');
 }
 
-/** ทดสอบ: เปิดลิงก์จากอีเมล JoyFix ล่าสุด แสดงผลที่อ่านได้ (ยังไม่ลงปฏิทิน) */
-function testWithLatestEmail() {
-  const threads = GmailApp.search(CONFIG.gmailQuery, 0, 5);
-  Logger.log('พบอีเมลที่มีลิงก์ JoyFix ' + threads.length + ' เธรด (แสดงล่าสุด)');
-  if (!threads.length) {
-    Logger.log('ไม่พบอีเมลที่ตรงกับ: ' + CONFIG.gmailQuery);
-    return;
-  }
-  const msg = threads[0].getMessages().pop();
-  Logger.log('หัวข้ออีเมล: ' + msg.getSubject());
-  const links = extractLinks_(msg);
-  if (!links.length) {
-    Logger.log('ไม่พบลิงก์ JoyFix ในอีเมลนี้');
-    return;
-  }
-  links.forEach(url => {
-    const job = fetchJob_(url);
-    Logger.log('ลิงก์: ' + url);
-    if (!job) { Logger.log('เปิดหน้าสถานะงานไม่ได้'); return; }
-    Logger.log('ชื่อนัด: ' + buildTitle_(job));
-    Logger.log('วันนัดหมาย: ' + (job.date ? job.date.toDateString() : 'ไม่มี'));
-    Logger.log('คนทำงาน: ' + (job.workers.join(', ') || 'ยังไม่มี') + ' → ' + mineText_(job));
-    Logger.log('รายละเอียดในนัด:\n' + buildDescription_(job));
-  });
-}
-
-/** ตรวจงานที่ติดตามอยู่ทั้งหมดทันที (ไม่ต้องรอรอบ 15 นาที) */
-function recheckAllNow() {
+function getToken_() {
   const props = PropertiesService.getScriptProperties();
-  Object.keys(props.getProperties()).filter(k => k.indexOf('trk_') === 0).forEach(k => {
-    const t = JSON.parse(props.getProperty(k));
-    t.lastCheck = 0;
-    props.setProperty(k, JSON.stringify(t));
-  });
-  processJoyFix();
+  let token = props.getProperty('token');
+  if (!token) {
+    token = Utilities.getUuid().replace(/-/g, '');
+    props.setProperty('token', token);
+  }
+  return token;
 }
 
 // ---------------------------------------------------------------------------
-// ส่วนที่ทำงานอัตโนมัติ
+// รับข้อมูลจากบุ๊กมาร์ก
 // ---------------------------------------------------------------------------
 
-function processJoyFix() {
+function doGet() {
+  return page_('JoyFix → ปฏิทิน', '<p>สคริปต์พร้อมใช้งาน เปิดหน้ารายละเอียดงานใน JoyFix แล้วกดบุ๊กมาร์กครับ</p>');
+}
+
+function doPost(e) {
+  const p = (e && e.parameter) || {};
+  if (p.token !== getToken_()) {
+    return page_('❌ ไม่ได้รับอนุญาต', '<p>รหัสในบุ๊กมาร์กไม่ถูกต้อง รัน makeBookmarklet แล้วสร้างบุ๊กมาร์กใหม่</p>');
+  }
+  const job = parseJobText(p.text || '');
+
+  if (!job.jobNo) {
+    return page_('⚠️ ไม่พบเลขที่งาน', '<p>เปิดหน้า <b>รายละเอียดงาน</b> ที่มีเลขที่งานก่อน แล้วกดบุ๊กมาร์กอีกครั้ง</p>');
+  }
+  if (!job.date) {
+    return page_('⚠️ งาน #' + esc_(job.jobNo) + ' ยังไม่มีวันนัดหมาย',
+      '<p>ใส่วันนัดหมายใน JoyFix ก่อน แล้วกดบุ๊กมาร์กอีกครั้ง</p>' + preview_(job));
+  }
+  if (job.technician && !isMyName_(job.technician) && p.force !== '1') {
+    return page_('⚠️ งานนี้ผู้ซ่อมคือ ' + esc_(job.technician),
+      '<p>ไม่ใช่ชื่อคุณ (' + esc_(CONFIG.myNames.join(', ')) + ') จึงยังไม่ลงปฏิทิน</p>' + preview_(job) +
+      '<form method="post"><input type="hidden" name="token" value="' + esc_(p.token) + '">' +
+      '<textarea name="text" style="display:none">' + esc_(p.text) + '</textarea>' +
+      '<input type="hidden" name="force" value="1"><button>ลงปฏิทินอยู่ดี</button></form>');
+  }
+
+  const result = saveEvent_(job);
+  return page_((result.updated ? '🔄 อัปเดตนัดแล้ว' : '✅ ลงปฏิทินแล้ว') + ': งาน #' + esc_(job.jobNo),
+    preview_(job) + '<p><a href="' + result.link + '" target="_blank">เปิดใน Google Calendar</a></p>' +
+    '<p style="color:#888">ปิดแท็บนี้ได้เลย</p>');
+}
+
+function saveEvent_(job) {
   const props = PropertiesService.getScriptProperties();
   const calendar = CalendarApp.getCalendarById(CONFIG.calendarId) || CalendarApp.getDefaultCalendar();
-
-  // 1) อีเมลใหม่ → เก็บลิงก์ไว้ติดตาม
-  const seen = getOrCreateLabel_(CONFIG.labelSeen);
-  const threads = GmailApp.search(CONFIG.gmailQuery + ' -label:"' + CONFIG.labelSeen + '"', 0, 50);
-  threads.forEach(thread => {
-    thread.getMessages().forEach(msg => {
-      extractLinks_(msg).forEach(url => {
-        const key = 'trk_' + url.replace(/^https?:\/\//, '');
-        if (!props.getProperty(key)) {
-          props.setProperty(key, JSON.stringify({ url: url, since: Date.now(), lastCheck: 0 }));
-          Logger.log('งานใหม่จากอีเมล: ' + url);
-        }
-      });
-    });
-    thread.addLabel(seen);
-  });
-
-  // 2) เปิดหน้าสถานะงานที่ติดตามอยู่ แล้วลง/อัปเดต/ลบนัด
-  const now = Date.now();
-  const all = props.getProperties();
-  Object.keys(all).filter(k => k.indexOf('trk_') === 0).forEach(key => {
-    const t = JSON.parse(all[key]);
-    if (now - t.lastCheck < CONFIG.recheckMinutes * 60000) return;
-    if (now - t.since > CONFIG.trackDays * 86400000) { props.deleteProperty(key); return; }
-
-    const job = fetchJob_(t.url);
-    t.lastCheck = now;
-    if (!job || !job.jobNo) { props.setProperty(key, JSON.stringify(t)); return; }
-
-    const result = syncEvent_(calendar, props, job, t.url);
-    Logger.log(result + ': ' + buildTitle_(job) + ' | คนทำงาน: ' + (job.workers.join(', ') || '-'));
-
-    // เลิกติดตามเมื่อ: เป็นงานคนอื่น หรือ ปิดงานแล้ว
-    if (result === 'งานคนอื่น' || job.closedBy) props.deleteProperty(key);
-    else props.setProperty(key, JSON.stringify(t));
-  });
-}
-
-/** คืนค่า 'ลงปฏิทินแล้ว' | 'อัปเดตแล้ว' | 'งานคนอื่น' | 'รอคนรับงาน' | 'ไม่มีวันนัด' */
-function syncEvent_(calendar, props, job, url) {
   const key = 'job_' + job.jobNo;
-  const eventId = props.getProperty(key);
-  let event = eventId ? calendar.getEventById(eventId) : null;
-
-  if (job.mine === false) {
-    if (event) event.deleteEvent();
-    props.deleteProperty(key);
-    return 'งานคนอื่น';
-  }
-  if (job.mine == null) return 'รอคนรับงาน';
-  if (!job.date) return 'ไม่มีวันนัด';
-
   const title = buildTitle_(job);
-  const description = buildDescription_(job) + '\n\nหน้าสถานะงาน: ' + url;
+  const description = buildDescription_(job);
+
+  const oldId = props.getProperty(key);
+  let event = oldId ? calendar.getEventById(oldId) : null;
+  const updated = !!event;
   if (event) {
     event.setTitle(title);
     event.setDescription(description);
     event.setAllDayDate(job.date);
-    return 'อัปเดตแล้ว';
+  } else {
+    event = calendar.createAllDayEvent(title, job.date, { description: description });
+    event.removeAllReminders();
+    CONFIG.reminderMinutes.forEach(m => event.addPopupReminder(m));
+    props.setProperty(key, event.getId());
   }
-  event = calendar.createAllDayEvent(title, job.date, { description: description });
-  event.removeAllReminders();
-  CONFIG.reminderMinutes.forEach(m => event.addPopupReminder(m));
-  props.setProperty(key, event.getId());
-  return 'ลงปฏิทินแล้ว';
+  const d = Utilities.formatDate(job.date, Session.getScriptTimeZone(), 'yyyy/M/d');
+  return { updated: updated, link: 'https://calendar.google.com/calendar/r/day/' + d };
 }
 
 // ---------------------------------------------------------------------------
-// อ่านข้อมูล
+// อ่านข้อความจากหน้ารายละเอียดงาน JoyFix
 // ---------------------------------------------------------------------------
 
-function extractLinks_(msg) {
-  const text = msg.getPlainBody() + '\n' + msg.getBody();
-  const re = /https?:\/\/(?:jfix\.me\/[A-Za-z0-9]+|mass\.joyfix\.net\/public\.repair\.status\/ITM[A-Za-z0-9]+)/g;
-  return Array.from(new Set(text.match(re) || []));
-}
+const FIELD_LABELS = {
+  jobNo: ['เลขที่งาน'],
+  customer: ['ชื่อลูกค้า'],
+  jobType: ['ชนิดของงาน'],
+  status: ['สถานะการทำงาน'],
+  technician: ['ผู้ซ่อม'],
+  date: ['วันนัดหมาย', 'วันที่นัดหมาย'],
+  subTotal: ['รวมราคา/Sub Total', 'Sub Total'],
+  vat: ['รวมภาษี/Total VAT', 'Total VAT'],
+  total: ['ราคาสุทธิ/Total', 'ราคาสุทธิ'],
+  workNote: ['หมายเหตุการทำงาน'],
+};
 
-function fetchJob_(url) {
-  try {
-    const res = UrlFetchApp.fetch(url, { followRedirects: true, muteHttpExceptions: true });
-    if (res.getResponseCode() !== 200) return null;
-    return parseStatusPage(res.getContentText('UTF-8'));
-  } catch (e) {
-    Logger.log('เปิดลิงก์ไม่ได้: ' + url + ' (' + e + ')');
-    return null;
-  }
-}
+// ป้ายของช่องอื่นบนหน้าเดียวกัน ใช้กันไม่ให้ช่องว่าง (เช่น ผู้ซ่อม ที่ยังไม่มีชื่อ) ไปหยิบป้ายถัดไปมาเป็นค่า
+const KNOWN_LABELS = ['ผู้ส่งคืน', 'ส่งคืนเมื่อ', 'วันที่เริ่มงาน', 'ราคาประมาณ', 'รายละเอียดการรับงาน', 'สาขาที่รับงาน',
+  'สถานะประกันการบริการ', 'งาน On-Site', 'ประเภทของงาน', 'รายละเอียดอื่นๆ', 'สิ่งที่นำมาด้วย', 'ความต้องการลูกค้า',
+  'หมายเลขงาน', 'ซ่อมครั้งที่', 'เปิดงานรวม', 'ผู้รับ', 'รับงานเมื่อ', 'หมายเหตุการออกบิล', 'รหัส', 'ที่อยู่', 'โทรศัพท์', 'มือถือ']
+  .concat([].concat.apply([], Object.keys(FIELD_LABELS).map(k => FIELD_LABELS[k])));
 
-/** อ่านหน้า "ตรวจสอบสถานะงานของคุณ" ของ JoyFix */
-function parseStatusPage(html) {
-  const cell = label => {
-    const re = new RegExp('<th[^>]*>\\s*' + escapeRe_(label) + '\\s*</th>\\s*(?:<td[^>]*>\\s*:\\s*</td>\\s*)?<td[^>]*>([\\s\\S]*?)</td>');
-    const m = html.match(re);
-    return m ? clean_(m[1]) : '';
-  };
-
-  const idNo = cell('รหัส/เลขที่').split('/');
-  const job = {
-    itm: (idNo[0] || '').trim(),
-    jobNo: (idNo[1] || '').trim(),
-    customer: clean_((html.match(/<strong>\s*คุณ\s*<\/strong>\s*:?([\s\S]*?)<br/) || [])[1] || ''),
-    jobType: cell('ชนิดของงาน'),
-    problem: cell('ลักษณะงานที่มา'),
-    status: clean_((html.match(/<h4 class="text-center[^"]*">([\s\S]*?)<\/h4>/) || [])[1] || ''),
-    receivedBy: cell('ผู้รับงาน'),
-    closedBy: cell('ผู้ปิดงาน'),
-    date: parseThaiDate_(cell('วันนัดหมาย')),
-    items: [],
-    total: '',
-  };
-
-  // รายการในรายงานผลการอัปเดตงาน
-  const report = html.split('รายงานผลการอัปเดตงาน')[1] || '';
-  const body = (report.match(/<tbody>([\s\S]*?)<\/tbody>/) || [])[1] || '';
-  (body.match(/<tr[\s\S]*?<\/tr>/g) || []).forEach(row => {
-    const tds = (row.match(/<td[^>]*>([\s\S]*?)<\/td>/g) || []).map(td => clean_(td));
-    if (tds.length >= 4) {
-      const price = tds[tds.length - 1], qty = tds[tds.length - 2], name = tds[tds.length - 3];
-      job.items.push(name + (qty && qty !== '1' ? ' x' + qty : '') + ' = ' + price);
-    }
-  });
-  job.total = clean_((report.match(/<tfoot>[\s\S]*?รวม[\s\S]*?<th[^>]*>([\s\S]*?)<\/th>\s*<\/tr>/) || [])[1] || '');
-
-  job.workers = Array.from(new Set(CONFIG.workerFields.map(cell).filter(Boolean)));
-  job.mine = job.workers.length ? job.workers.some(isMyName_) : null;
+function parseJobText(text) {
+  text = String(text).replace(/\r/g, '').replace(/ /g, ' ');
+  const job = {};
+  Object.keys(FIELD_LABELS).forEach(k => { job[k] = findField_(text, FIELD_LABELS[k]); });
+  job.date = parseDate_(job.date);
   return job;
 }
 
-function buildTitle_(job) {
-  return ['JoyFix', job.jobNo ? '#' + job.jobNo : '', job.customer, job.jobType ? '· ' + job.jobType : '']
-    .filter(Boolean).join(' ');
-}
-
-function buildDescription_(job) {
-  const lines = [
-    'เลขที่งาน: ' + (job.jobNo || '-'),
-    'ชื่อลูกค้า: ' + (job.customer || '-'),
-    'ชนิดของงาน: ' + (job.jobType || '-'),
-    'สถานะ: ' + (job.status || '-'),
-  ];
-  if (job.problem) lines.push('อาการ/งานที่มา: ' + job.problem);
-  if (job.items.length) {
-    lines.push('', 'รายการ:');
-    job.items.forEach((it, i) => lines.push((i + 1) + '. ' + it));
+function findField_(text, labels) {
+  const cells = text.split(/[\n\t]/).map(s => s.trim()).filter(s => s !== '');
+  for (const label of labels) {
+    const re = new RegExp('^' + escapeRe_(label) + '\\s*[:：]?\\s*(.*)$');
+    for (let i = 0; i < cells.length; i++) {
+      const m = cells[i].match(re);
+      if (!m) continue;
+      let v = m[1].trim();
+      if (!v && i + 1 < cells.length && !isLabel_(cells[i + 1])) v = cells[i + 1];
+      if (v) return v.replace(/\s+/g, ' ');
+    }
   }
-  if (job.total) lines.push('รวม: ' + job.total + ' บาท');
-  return lines.join('\n');
+  return '';
 }
 
-function mineText_(job) {
-  return job.mine === true ? 'งานของเรา ✅ จะลงปฏิทิน'
-    : job.mine === false ? 'งานคนอื่น ❌ ไม่ลงปฏิทิน'
-    : 'ยังไม่มีคนรับงาน ⏳ จะเช็กใหม่ทุก ' + CONFIG.recheckMinutes + ' นาที';
+function isLabel_(s) {
+  const t = s.replace(/\s*[:：]\s*$/, '');
+  return KNOWN_LABELS.indexOf(t) !== -1;
 }
-
-// ---------------------------------------------------------------------------
-// ตัวช่วย
-// ---------------------------------------------------------------------------
 
 const EN_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const TH_MONTHS_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 
-/** "18 DECEMBER 2569", "18 ธันวาคม 2569", "18/12/2569" → Date */
-function parseThaiDate_(s) {
+/** "16 DECEMBER 2569", "16 ธันวาคม 2569", "16 ธ.ค. 2569", "16/12/2569" → Date */
+function parseDate_(s) {
   if (!s) return null;
   let d, mo, y, m;
-  if ((m = s.match(/(\d{1,2})\s+([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{4})/))) {
+  if ((m = s.match(/(\d{1,2})\s+([A-Za-z]{3})[A-Za-z]*\.?,?\s+(\d{4})/))) {
     d = +m[1]; mo = EN_MONTHS.indexOf(m[2].toLowerCase()); y = +m[3];
   } else if ((m = s.match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/))) {
     d = +m[1]; mo = +m[2] - 1; y = +m[3];
@@ -276,23 +197,65 @@ function parseThaiDate_(s) {
       }
     }
   }
-  if (mo == null || mo < 0) return null;
+  if (mo == null || mo < 0 || !d) return null;
   if (y > 2400) y -= 543; // พ.ศ. → ค.ศ.
   return new Date(y, mo, d);
 }
+
+// ---------------------------------------------------------------------------
+// สร้างข้อความในนัด
+// ---------------------------------------------------------------------------
+
+function buildTitle_(job) {
+  return ['JoyFix', '#' + job.jobNo, job.customer, job.jobType ? '· ' + job.jobType : '']
+    .filter(Boolean).join(' ');
+}
+
+function buildDescription_(job) {
+  const lines = [
+    'เลขที่งาน: ' + job.jobNo,
+    'ชื่อลูกค้า: ' + (job.customer || '-'),
+    'ชนิดของงาน: ' + (job.jobType || '-'),
+  ];
+  if (job.status) lines.push('สถานะ: ' + job.status);
+  if (job.subTotal) lines.push('รวมราคา: ' + job.subTotal);
+  if (job.vat) lines.push('รวมภาษี: ' + job.vat);
+  if (job.total) lines.push('ราคาสุทธิ: ' + job.total);
+  if (job.workNote) lines.push('', 'หมายเหตุการทำงาน:', job.workNote);
+  lines.push('', 'อัปเดตล่าสุด: ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'd/M/yyyy HH:mm'));
+  return lines.join('\n');
+}
+
+function preview_(job) {
+  const row = (k, v) => v ? '<tr><th>' + k + '</th><td>' + esc_(v) + '</td></tr>' : '';
+  return '<table>' +
+    row('เลขที่งาน', job.jobNo) + row('ชื่อลูกค้า', job.customer) + row('ชนิดของงาน', job.jobType) +
+    row('วันนัดหมาย', job.date ? Utilities.formatDate(job.date, Session.getScriptTimeZone(), 'd/M/yyyy') : '') +
+    row('ผู้ซ่อม', job.technician) + row('สถานะ', job.status) + row('รวมราคา', job.subTotal) +
+    row('รวมภาษี', job.vat) + row('ราคาสุทธิ', job.total) + row('หมายเหตุการทำงาน', job.workNote) +
+    '</table>';
+}
+
+function page_(title, body) {
+  return HtmlService.createHtmlOutput(
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<style>body{font-family:sans-serif;padding:16px;max-width:720px;margin:auto}' +
+    'th{text-align:left;vertical-align:top;padding:4px 12px 4px 0;white-space:nowrap}td{padding:4px 0}' +
+    'button{font-size:16px;padding:8px 16px}</style>' +
+    '<h2>' + title + '</h2>' + body).setTitle('JoyFix → ปฏิทิน');
+}
+
+// ---------------------------------------------------------------------------
+// ตัวช่วย
+// ---------------------------------------------------------------------------
 
 function isMyName_(value) {
   const v = String(value).replace(/\s+/g, '').toLowerCase();
   return CONFIG.myNames.some(n => n && v.indexOf(String(n).replace(/\s+/g, '').toLowerCase()) !== -1);
 }
 
-function clean_(s) {
-  return String(s).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim().replace(/^-$/, '');
-}
-
-function getOrCreateLabel_(name) {
-  return GmailApp.getUserLabelByName(name) || GmailApp.createLabel(name);
+function esc_(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function escapeRe_(s) {
