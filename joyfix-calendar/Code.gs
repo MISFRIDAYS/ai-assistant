@@ -30,7 +30,7 @@ const CONFIG = {
   durationMinutes: 60,
 
   // ชื่อลูกค้าในชื่อนัด: true = ชื่อแรกอย่างเดียว, false = ชื่อเต็ม
-  customerFirstNameOnly: true,
+  customerFirstNameOnly: false,
 
   // แจ้งเตือนก่อนนัด (นาที) [] = ไม่แจ้งเตือน
   reminderMinutes: [],
