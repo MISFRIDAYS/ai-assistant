@@ -19,8 +19,17 @@ const CONFIG = {
   // ชื่อเราใน JoyFix: ถ้าช่อง "ผู้ซ่อม" เป็นชื่อคนอื่น จะเตือนก่อนลงปฏิทิน
   myNames: ['ยศกร'],
 
-  // แจ้งเตือนก่อนนัด (นาที) นัดเป็นแบบทั้งวัน: 720 = เที่ยงของวันก่อนหน้า
-  reminderMinutes: [720],
+  // วันเวลาของนัด: false = เวลาที่กดปุ่ม (บันทึกงานที่ทำ), true = วันนัดหมายใน JoyFix (ถ้ามี)
+  useAppointmentDate: false,
+
+  // ความยาวนัด (นาที) เมื่อใช้เวลาที่กดปุ่ม
+  durationMinutes: 60,
+
+  // ชื่อลูกค้าในชื่อนัด: true = ชื่อแรกอย่างเดียว (เช่น "กัณหา"), false = ชื่อเต็ม
+  customerFirstNameOnly: true,
+
+  // แจ้งเตือนก่อนนัด (นาที) [] = ไม่แจ้งเตือน
+  reminderMinutes: [],
 };
 
 // ---------------------------------------------------------------------------
@@ -82,11 +91,8 @@ function doPost(e) {
   const job = parseJobText(p.text || '');
 
   if (!job.jobNo) {
-    return page_('⚠️ ไม่พบเลขที่งาน', '<p>เปิดหน้า <b>รายละเอียดงาน</b> ที่มีเลขที่งานก่อน แล้วกดบุ๊กมาร์กอีกครั้ง</p>');
-  }
-  if (!job.date) {
-    return page_('⚠️ งาน #' + esc_(job.jobNo) + ' ยังไม่มีวันนัดหมาย',
-      '<p>ใส่วันนัดหมายใน JoyFix ก่อน แล้วกดบุ๊กมาร์กอีกครั้ง</p>' + preview_(job));
+    return page_('⚠️ ไม่พบเลขที่งาน', '<p>เปิดหน้า <b>รายละเอียดงาน</b> ที่มีเลขที่งานก่อน แล้วกดบุ๊กมาร์กอีกครั้ง</p>' +
+      debug_(p.text, true));
   }
   if (job.technician && !isMyName_(job.technician) && p.force !== '1') {
     return page_('⚠️ งานนี้ผู้ซ่อมคือ ' + esc_(job.technician),
@@ -99,7 +105,7 @@ function doPost(e) {
   const result = saveEvent_(job);
   return page_((result.updated ? '🔄 อัปเดตนัดแล้ว' : '✅ ลงปฏิทินแล้ว') + ': งาน #' + esc_(job.jobNo),
     preview_(job) + '<p><a href="' + result.link + '" target="_blank">เปิดใน Google Calendar</a></p>' +
-    '<p style="color:#888">ปิดแท็บนี้ได้เลย</p>');
+    '<p style="color:#888">ปิดแท็บนี้ได้เลย</p>' + debug_(p.text, !job.customer));
 }
 
 function saveEvent_(job) {
@@ -112,17 +118,25 @@ function saveEvent_(job) {
   const oldId = props.getProperty(key);
   let event = oldId ? calendar.getEventById(oldId) : null;
   const updated = !!event;
+  const useAppt = CONFIG.useAppointmentDate && job.date;
   if (event) {
+    // กดซ้ำ: อัปเดตข้อความ (เวลาเดิมคงไว้ ยกเว้นตั้งให้ใช้วันนัดหมาย)
     event.setTitle(title);
     event.setDescription(description);
-    event.setAllDayDate(job.date);
-  } else {
+    if (useAppt) event.setAllDayDate(job.date);
+  } else if (useAppt) {
     event = calendar.createAllDayEvent(title, job.date, { description: description });
+  } else {
+    const start = new Date();
+    event = calendar.createEvent(title, start, new Date(start.getTime() + CONFIG.durationMinutes * 60000),
+      { description: description });
+  }
+  if (!updated) {
     event.removeAllReminders();
     CONFIG.reminderMinutes.forEach(m => event.addPopupReminder(m));
     props.setProperty(key, event.getId());
   }
-  const d = Utilities.formatDate(job.date, Session.getScriptTimeZone(), 'yyyy/M/d');
+  const d = Utilities.formatDate(event.getStartTime(), Session.getScriptTimeZone(), 'yyyy/M/d');
   return { updated: updated, link: 'https://calendar.google.com/calendar/r/day/' + d };
 }
 
@@ -132,7 +146,7 @@ function saveEvent_(job) {
 
 const FIELD_LABELS = {
   jobNo: ['เลขที่งาน'],
-  customer: ['ชื่อลูกค้า'],
+  customer: ['ชื่อลูกค้า', 'ชื่อ-นามสกุล', 'ชื่อ - นามสกุล', 'Customer Name'],
   jobType: ['ชนิดของงาน'],
   status: ['สถานะการทำงาน'],
   technician: ['ผู้ซ่อม'],
@@ -154,7 +168,28 @@ function parseJobText(text) {
   const job = {};
   Object.keys(FIELD_LABELS).forEach(k => { job[k] = findField_(text, FIELD_LABELS[k]); });
   job.date = parseDate_(job.date);
+  const fee = parseFee_(text);
+  job.fee = fee.fee;
+  job.paid = fee.paid;
   return job;
+}
+
+/**
+ * อ่านตาราง "รายงานผลการบริการ": รวมรายการที่เป็นบวก = ค่าบริการ
+ * มีรายการติดลบ (เช่น ลูกค้าจ่ายค่าบริการล่วงหน้า) หรือราคาสุทธิเป็น 0 = ชำระเงินแล้ว
+ */
+function parseFee_(text) {
+  let fee = 0, negative = false;
+  text.split('\n').forEach(line => {
+    const cells = line.split('\t').map(c => c.trim()).filter(c => c !== '');
+    if (cells.length < 4 || !/^\d+\.$/.test(cells[0])) return;
+    const nums = cells.filter(c => /^-?[\d,]+\.\d{2}$/.test(c));
+    if (!nums.length) return;
+    const amount = parseFloat(nums[nums.length - 1].replace(/,/g, ''));
+    if (amount > 0) fee += amount;
+    if (amount < 0) negative = true;
+  });
+  return { fee: fee, paid: fee > 0 && negative };
 }
 
 function findField_(text, labels) {
@@ -206,24 +241,36 @@ function parseDate_(s) {
 // สร้างข้อความในนัด
 // ---------------------------------------------------------------------------
 
+/** "#13458 กัณหา Printer 1.ลูกค้าแจ้งว่า ... ค่าบริการ 299 บาท ชำระเงินแล้ว" */
 function buildTitle_(job) {
-  return ['JoyFix', '#' + job.jobNo, job.customer, job.jobType ? '· ' + job.jobType : '']
-    .filter(Boolean).join(' ');
+  let customer = String(job.customer || '').replace(/^(คุณ|นาย|นางสาว|นาง|น\.ส\.)\s*/, '');
+  if (CONFIG.customerFirstNameOnly) customer = customer.split(/\s+/)[0];
+  const type = String(job.jobType || '').replace(/\s*\(.*$/, ''); // "Printer(เครื่องพิมพ์)" → "Printer"
+  const parts = ['#' + job.jobNo, customer, type, job.workNote];
+  if (job.fee && !/ค่าบริการ/.test(job.workNote || '')) {
+    parts.push('ค่าบริการ ' + fmtMoney_(job.fee) + ' บาท' + (job.paid ? ' ชำระเงินแล้ว' : ''));
+  }
+  return parts.filter(Boolean).join(' ');
 }
 
 function buildDescription_(job) {
-  const lines = [
-    'เลขที่งาน: ' + job.jobNo,
-    'ชื่อลูกค้า: ' + (job.customer || '-'),
-    'ชนิดของงาน: ' + (job.jobType || '-'),
-  ];
+  const lines = [buildTitle_(job), ''];
   if (job.status) lines.push('สถานะ: ' + job.status);
-  if (job.subTotal) lines.push('รวมราคา: ' + job.subTotal);
-  if (job.vat) lines.push('รวมภาษี: ' + job.vat);
-  if (job.total) lines.push('ราคาสุทธิ: ' + job.total);
-  if (job.workNote) lines.push('', 'หมายเหตุการทำงาน:', job.workNote);
-  lines.push('', 'อัปเดตล่าสุด: ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'd/M/yyyy HH:mm'));
+  if (job.technician) lines.push('ผู้ซ่อม: ' + job.technician);
+  lines.push('อัปเดตล่าสุด: ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'd/M/yyyy HH:mm'));
   return lines.join('\n');
+}
+
+function fmtMoney_(n) {
+  return n % 1 === 0 ? String(n) : n.toFixed(2);
+}
+
+/** แสดงข้อความที่บุ๊กมาร์กส่งมา (ใช้หาสาเหตุเวลาอ่านบางช่องไม่ได้) */
+function debug_(text, open) {
+  const cells = String(text || '').split(/[\n\t]/).map(s => s.trim()).filter(Boolean).slice(0, 150);
+  return '<details' + (open ? ' open' : '') + ' style="margin-top:24px;color:#555"><summary>ข้อความที่อ่านได้จากหน้า JoyFix (' +
+    cells.length + ' ช่องแรก) — ถ้าข้อมูลไม่ครบ แคปส่วนนี้ส่งให้คนช่วยปรับ</summary><ol style="font-size:13px">' +
+    cells.map(c => '<li>' + esc_(c.slice(0, 200)) + '</li>').join('') + '</ol></details>';
 }
 
 function preview_(job) {
@@ -231,9 +278,9 @@ function preview_(job) {
   return '<table>' +
     row('เลขที่งาน', job.jobNo) + row('ชื่อลูกค้า', job.customer) + row('ชนิดของงาน', job.jobType) +
     row('วันนัดหมาย', job.date ? Utilities.formatDate(job.date, Session.getScriptTimeZone(), 'd/M/yyyy') : '') +
-    row('ผู้ซ่อม', job.technician) + row('สถานะ', job.status) + row('รวมราคา', job.subTotal) +
-    row('รวมภาษี', job.vat) + row('ราคาสุทธิ', job.total) + row('หมายเหตุการทำงาน', job.workNote) +
-    '</table>';
+    row('ผู้ซ่อม', job.technician) + row('สถานะ', job.status) + row('หมายเหตุการทำงาน', job.workNote) +
+    row('ค่าบริการ', job.fee ? fmtMoney_(job.fee) + ' บาท' + (job.paid ? ' (ชำระแล้ว)' : '') : '') +
+    '</table><p><b>ชื่อนัดในปฏิทิน:</b><br>' + esc_(buildTitle_(job)) + '</p>';
 }
 
 function page_(title, body) {
