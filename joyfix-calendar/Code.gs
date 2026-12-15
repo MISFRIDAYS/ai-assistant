@@ -12,7 +12,7 @@
 const CONFIG = {
   // คำค้นหาอีเมลของ JoyFix ใน Gmail (ใช้รูปแบบเดียวกับช่องค้นหาของ Gmail)
   // ถ้ารู้อีเมลผู้ส่งแน่นอน ให้ใส่เช่น 'from:noreply@joyfix.co'
-  gmailQuery: 'from:joyfix newer_than:14d',
+  gmailQuery: '(from:joyfix.net OR from:joyfix) newer_than:14d',
 
   // ปฏิทินที่จะลงนัด: 'primary' = ปฏิทินหลัก หรือใส่ Calendar ID ของปฏิทินอื่น
   calendarId: 'primary',
