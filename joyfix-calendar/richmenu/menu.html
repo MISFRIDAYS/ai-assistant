@@ -1,0 +1,38 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:P;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/@fontsource/prompt@5.3.1/files/prompt-thai-400-normal.woff2)}
+@font-face{font-family:P;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/@fontsource/prompt@5.3.1/files/prompt-latin-400-normal.woff2);unicode-range:U+0000-00FF}
+@font-face{font-family:P;font-weight:600;src:url(https://cdn.jsdelivr.net/npm/@fontsource/prompt@5.3.1/files/prompt-thai-600-normal.woff2)}
+@font-face{font-family:P;font-weight:600;src:url(https://cdn.jsdelivr.net/npm/@fontsource/prompt@5.3.1/files/prompt-latin-600-normal.woff2);unicode-range:U+0000-00FF}
+@font-face{font-family:P;font-weight:700;src:url(https://cdn.jsdelivr.net/npm/@fontsource/prompt@5.3.1/files/prompt-thai-700-normal.woff2)}
+*{margin:0;box-sizing:border-box}
+body{font-family:P,sans-serif;width:2500px;overflow:hidden}
+.menu{display:grid;gap:14px;background:#d9e3f0;padding:0}
+.large{width:2500px;height:1686px;grid-template:843px 829px/1fr 1fr}
+.compact{width:2500px;height:843px;grid-template:843px/1fr 1fr 1fr}
+.cell{display:flex;align-items:center;justify-content:center;gap:56px;background:#fff;color:#14325c}
+.cell svg{flex:none}
+.big{grid-column:1/3;background:linear-gradient(135deg,#1a73e8,#0b4fb3);color:#fff;gap:90px}
+.t{font-weight:700;font-size:150px;line-height:1.1}
+.s{font-weight:400;font-size:66px;opacity:.9;margin-top:18px}
+.cell .t2{font-weight:600;font-size:120px;line-height:1.1}
+.cell .s2{font-weight:400;font-size:56px;color:#5b6b80;margin-top:10px}
+.compact .cell{flex-direction:column;gap:30px;text-align:center}
+.compact .first{background:linear-gradient(135deg,#1a73e8,#0b4fb3);color:#fff}
+.compact .t2{font-size:110px}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="track" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h5M15 4h2a2 2 0 0 1 2 2v4M9 4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zM8.5 10.5h7M8.5 14h3.5"/><circle cx="16.5" cy="16.5" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m18.7 18.7 2.3 2.3"/></symbol>
+<symbol id="phone" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M5 4h3.5l1.7 4.3-2.2 1.4a11 11 0 0 0 6.3 6.3l1.4-2.2L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+</defs></svg>
+<div id="large" class="menu large">
+ <div class="cell big"><svg width="330" height="330"><use href="#track"/></svg><div><div class="t">ติดตามงานซ่อม</div><div class="s">กดเพื่อดูสถานะงานของคุณ</div></div></div>
+ <div class="cell"><svg width="200" height="200" style="color:#1a73e8"><use href="#phone"/></svg><div><div class="t2">โทรหาร้าน</div><div class="s2">สอบถามพนักงาน</div></div></div>
+ <div class="cell"><svg width="200" height="200" style="color:#1a73e8"><use href="#pin"/></svg><div><div class="t2">แผนที่ร้าน</div><div class="s2">นำทางมาที่ร้าน</div></div></div>
+</div>
+<div id="compact" class="menu compact">
+ <div class="cell first"><svg width="230" height="230"><use href="#track"/></svg><div class="t2">ติดตามงาน</div></div>
+ <div class="cell"><svg width="200" height="200" style="color:#1a73e8"><use href="#phone"/></svg><div class="t2">โทรหาร้าน</div></div>
+ <div class="cell"><svg width="200" height="200" style="color:#1a73e8"><use href="#pin"/></svg><div class="t2">แผนที่ร้าน</div></div>
+</div>
+</body></html>
