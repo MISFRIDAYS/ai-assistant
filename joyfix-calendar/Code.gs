@@ -164,7 +164,7 @@ const KNOWN_LABELS = ['ผู้ส่งคืน', 'ส่งคืนเม�
   .concat([].concat.apply([], Object.keys(FIELD_LABELS).map(k => FIELD_LABELS[k])));
 
 function parseJobText(text) {
-  text = String(text).replace(/\r/g, '').replace(/ /g, ' ');
+  text = String(text).replace(/\r/g, '').replace(/\u00a0/g, ' ');
   const job = {};
   Object.keys(FIELD_LABELS).forEach(k => { job[k] = findField_(text, FIELD_LABELS[k]); });
   job.date = parseDate_(job.date);
@@ -176,7 +176,7 @@ function parseJobText(text) {
 
 /**
  * อ่านตาราง "รายงานผลการบริการ": รวมรายการที่เป็นบวก = ค่าบริการ
- * มีรายการติดลบ (เช่น ลูกค้าจ่ายค่าบริการล่วงหน้า) หรือราคาสุทธิเป็น 0 = ชำระเงินแล้ว
+ * มีรายการติดลบ (เช่น ลูกค้าจ่ายค่าบริการล่วงหน้า) = ชำระเงินแล้ว
  */
 function parseFee_(text) {
   let fee = 0, negative = false;
