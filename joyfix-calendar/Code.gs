@@ -13,7 +13,16 @@
  *   3. รัน adminLink → เปิดลิงก์ใน log = หน้าจัดการพนักงาน
  */
 
+function appUrl_() {
+  const u = String(CONFIG.webAppUrl || '').trim().replace(/\/u\/\d+\//, '/');
+  return u || ScriptApp.getService().getUrl();
+}
+
 const CONFIG = {
+  // ลิงก์เว็บแอป (ลงท้าย /exec) จาก "ทำให้ใช้งานได้ → จัดการการทำให้ใช้งานได้"
+  // ต้องใส่ ไม่งั้นเครื่องอื่นจะเปิดแล้วเจอหน้า Google ไดรฟ์
+  webAppUrl: '',
+
   // วันเวลาของนัด: false = เวลาที่กดปุ่ม, true = วันนัดหมายใน JoyFix (ถ้ามี)
   useAppointmentDate: false,
 
@@ -33,9 +42,13 @@ const CONFIG = {
 
 /** แสดงลิงก์หน้า "จัดการพนักงาน" (ลิงก์นี้เป็นของผู้ดูแลเท่านั้น อย่าแชร์) */
 function adminLink() {
-  const url = ScriptApp.getService().getUrl();
+  const url = appUrl_();
   if (!url) {
     Logger.log('ยังไม่ได้ทำให้ใช้งานได้เป็นเว็บแอป: กด "ทำให้ใช้งานได้" → "การทำให้ใช้งานได้รายการใหม่" → เว็บแอป ก่อน');
+    return;
+  }
+  if (!/\/exec$/.test(url)) {
+    Logger.log('⚠️ ยังไม่ได้ใส่ webAppUrl ใน CONFIG: คัดลอก URL ที่ลงท้าย /exec จาก "จัดการการทำให้ใช้งานได้" มาใส่ก่อน ไม่งั้นเครื่องอื่นจะเจอหน้า Google ไดรฟ์\n(ตอนนี้ได้: ' + url + ')');
     return;
   }
   getUsers_(); // ย้ายข้อมูลจากรุ่นก่อน (ถ้ามี)
@@ -102,7 +115,7 @@ function calendarOf_(user) {
  * ใช้ได้ทุกเครื่อง ไม่ว่า Chrome จะ login บัญชีไหน
  */
 function bookmarkletFor_(token) {
-  const js = collectorJs_(ScriptApp.getService().getUrl(), token)
+  const js = collectorJs_(appUrl_(), token)
     .replace(/[ \t]\/\/ [^\n]*/g, '')   // ลบคอมเมนต์ท้ายบรรทัด (ไม่งั้นพอรวมเป็นบรรทัดเดียวโค้ดจะพัง)
     .replace(/\s*\n\s*/g, ' ');
   return 'javascript:' + js + 'void 0;';
@@ -116,7 +129,7 @@ function doGet(e) {
   const p = (e && e.parameter) || {};
   const users = getUsers_();
   if (p.js === '1') {
-    const js = users[p.k] ? collectorJs_(ScriptApp.getService().getUrl(), p.k)
+    const js = users[p.k] ? collectorJs_(appUrl_(), p.k)
       : "alert('บุ๊กมาร์กนี้ใช้ไม่ได้แล้ว ขอลิงก์ตั้งค่าใหม่จากผู้ดูแล')";
     return ContentService.createTextOutput(js).setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
@@ -143,7 +156,7 @@ function doPost(e) {
   if (job.technician && !isMyName_(job.technician, user.name) && p.force !== '1') {
     return page_('⚠️ งานนี้ผู้ซ่อมคือ ' + esc_(job.technician),
       '<p>ไม่ใช่ชื่อคุณ (' + esc_(user.name) + ') จึงยังไม่ลงปฏิทิน</p>' + preview_(job) +
-      '<form method="post" action="' + ScriptApp.getService().getUrl() + '" target="_top">' +
+      '<form method="post" action="' + appUrl_() + '" target="_top">' +
       '<input type="hidden" name="token" value="' + esc_(p.token) + '">' +
       '<textarea name="text" style="display:none">' + esc_(p.text) + '</textarea>' +
       '<input type="hidden" name="force" value="1"><button>ลงปฏิทินอยู่ดี</button></form>');
@@ -230,7 +243,7 @@ function adminAction_(p) {
 }
 
 function adminPage_(msg) {
-  const url = ScriptApp.getService().getUrl();
+  const url = appUrl_();
   const key = adminKey_();
   const me = Session.getEffectiveUser().getEmail();
   const users = getUsers_();
