@@ -165,6 +165,15 @@ function saveEvent_(calendar, job, key) {
   const oldId = props.getProperty(key);
   let event = null;
   try { event = oldId ? calendar.getEventById(oldId) : null; } catch (e) { event = null; }
+  // นัดที่ถูกลบในปฏิทินไปแล้ว getEventById ยังคืนค่ามาได้ → เช็กว่ายังอยู่จริง ถ้าไม่อยู่ สร้างใหม่
+  if (event) {
+    try {
+      const st = event.getStartTime(), en = event.getEndTime();
+      const alive = calendar.getEvents(new Date(st.getTime() - 60000), new Date(en.getTime() + 60000))
+        .some(x => x.getId() === event.getId());
+      if (!alive) event = null;
+    } catch (e) { event = null; }
+  }
   const updated = !!event;
   const useAppt = CONFIG.useAppointmentDate && job.date;
   if (event) {
