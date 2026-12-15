@@ -312,11 +312,15 @@ function copyScript_() {
 }
 
 /**
- * โค้ดที่รันบนหน้า JoyFix: อ่านตารางทีละแถว/ทีละช่อง (รวมค่าในช่องกรอก/ตัวเลือก)
- * ต่อด้วยข้อความทั้งหน้า แล้วส่งมาที่ doPost ในแท็บใหม่
+ * โค้ดที่รันบนหน้า JoyFix แล้วส่งข้อมูลมาที่ doPost ในแท็บใหม่
+ *   - อยู่หน้ารายการงานและเลือกแถวไว้: กด "ดูข้อมูล" ให้เอง รอหน้ารายละเอียดโหลด แล้วอ่านเฉพาะหน้าต่างนั้น
+ *   - อยู่หน้ารายละเอียดงาน (ไม่มีแถวที่เลือก): อ่านทั้งหน้าเหมือนเดิม
+ * อ่านตารางทีละแถว/ทีละช่อง (รวมค่าในช่องกรอก/ตัวเลือก) ต่อด้วยข้อความทั้งส่วน
  */
 function collectorJs_(url, token) {
   return '(' + function (U, K) {
+    var B = document.body;
+    function vis(e) { return !!(e.offsetParent || e.getClientRects().length); }
     function cellText(c) {
       var f = c.querySelector('input:not([type=hidden]),select,textarea');
       if (f && !c.querySelector('table')) {
@@ -326,24 +330,95 @@ function collectorJs_(url, token) {
       }
       return (c.innerText || '').replace(/\s+/g, ' ').trim();
     }
-    function rows(doc) {
+    function rows(root) {
       var out = [];
-      [].forEach.call(doc.querySelectorAll('tr'), function (tr) {
-        if (!tr.offsetParent && tr.getClientRects().length === 0) return;
+      [].forEach.call(root.querySelectorAll('tr'), function (tr) {
+        if (!vis(tr)) return;
         var cs = [].filter.call(tr.children, function (c) { return c.tagName === 'TD' || c.tagName === 'TH'; });
         if (cs.length) out.push(cs.map(cellText).join('\t'));
       });
       return out.join('\n');
     }
-    var docs = [document];
-    for (var i = 0; i < frames.length; i++) { try { docs.push(frames[i].document); } catch (e) {} }
-    var t = docs.map(function (d) { return rows(d) + '\n=====\n' + d.body.innerText; }).join('\n=====\n');
-    var f = document.createElement('form');
-    f.method = 'POST'; f.action = U; f.target = '_blank'; f.style.display = 'none';
-    [['token', K], ['text', t.slice(0, 300000)], ['page', location.href]].forEach(function (p) {
-      var x = document.createElement('textarea'); x.name = p[0]; x.value = p[1]; f.appendChild(x);
+    function grab(root) { root = root.body || root; return rows(root) + '\n=====\n' + root.innerText; }
+    function docs() {
+      var d = [document];
+      for (var i = 0; i < frames.length; i++) { try { if (frames[i].document.body) d.push(frames[i].document); } catch (e) {} }
+      return d;
+    }
+    function send(text, target) {
+      var f = document.createElement('form');
+      f.method = 'POST'; f.action = U; f.target = target; f.style.display = 'none';
+      [['token', K], ['text', text.slice(0, 300000)], ['page', location.href]].forEach(function (p) {
+        var x = document.createElement('textarea'); x.name = p[0]; x.value = p[1]; f.appendChild(x);
+      });
+      B.appendChild(f); f.submit(); f.remove();
+    }
+    function fire(e, types) {
+      types.forEach(function (t) { e.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); });
+    }
+
+    var sel = [].filter.call(document.querySelectorAll(
+      '.x-grid3-row-selected,.x-grid-row-selected,.x-grid-item-selected,tr.selected,tr.active'), vis)[0];
+    if (!sel) { send(docs().map(grab).join('\n=====\n'), '_blank'); return; }
+
+    var no = '';
+    [].some.call(sel.querySelectorAll('td,div'), function (c) {
+      var s = (c.innerText || '').trim();
+      if (/^\d{3,7}$/.test(s)) { no = s; return true; }
+      return false;
     });
-    document.body.appendChild(f); f.submit(); f.remove();
+    if (!no) { alert('อ่านเลขที่งานจากแถวที่เลือกไม่ได้ ให้เปิดหน้ารายละเอียดงานแล้วกดอีกครั้ง'); return; }
+
+    var name = 'jfcal' + Date.now();
+    var w = window.open('', name);
+    function say(msg) { try { w.document.body.innerHTML = '<p style="font:20px sans-serif;padding:20px">' + msg + '</p>'; } catch (e) {} }
+    say('กำลังดึงข้อมูลงาน #' + no + ' จาก JoyFix ...');
+
+    function detail() {
+      var ds = docs();
+      for (var i = 0; i < ds.length; i++) {
+        var labels = [].filter.call(ds[i].querySelectorAll('td,th,div,span,label,b,legend,p'), function (e) {
+          var t = (e.textContent || '').trim();
+          return t.indexOf('หมายเหตุการทำงาน') === 0 && t.length < 400 && vis(e);
+        });
+        for (var j = 0; j < labels.length; j++) {
+          var root = labels[j];
+          if (ds[i] === document) {
+            while (root.parentElement && root.parentElement !== B && !root.parentElement.contains(sel)) root = root.parentElement;
+            if (root.contains(sel)) continue;
+          } else root = ds[i].body;
+          var t = grab(root);
+          var has = t.indexOf(no) !== -1 || [].some.call(root.querySelectorAll('input'), function (x) { return x.value.trim() === no; });
+          if (has) return t;
+        }
+      }
+      return null;
+    }
+
+    var first = detail();
+    if (first) { send(first, name); return; }
+
+    var btn = [].filter.call(document.querySelectorAll('button,a,span,em,td,div'), function (e) {
+      return (e.textContent || '').trim() === 'ดูข้อมูล' && vis(e) &&
+        ![].some.call(e.children, function (c) { return (c.textContent || '').trim() === 'ดูข้อมูล'; });
+    })[0];
+    if (btn) btn = btn.closest('button,a,.x-btn,[role=button]') || btn;
+    if (btn) fire(btn, ['mouseover', 'mousedown', 'mouseup', 'click']);
+    else fire(sel.querySelector('td,div') || sel, ['mousedown', 'mouseup', 'click', 'dblclick']);
+
+    var start = Date.now(), last = null, triedDbl = !btn;
+    var iv = setInterval(function () {
+      var t = detail();
+      if (t && t === last) { clearInterval(iv); send(t, name); return; }
+      last = t;
+      if (!t && !triedDbl && Date.now() - start > 4000) {
+        triedDbl = true; fire(sel.querySelector('td,div') || sel, ['mousedown', 'mouseup', 'click', 'dblclick']);
+      }
+      if (Date.now() - start > 25000) {
+        clearInterval(iv);
+        say('❌ เปิดหน้ารายละเอียดงาน #' + no + ' ไม่ได้<br>ให้กด "ดูข้อมูล" เองก่อน แล้วกดปุ่มส่งเข้าปฏิทินอีกครั้ง');
+      }
+    }, 700);
   }.toString() + ')(' + JSON.stringify(url) + ',' + JSON.stringify(token) + ');';
 }
 
