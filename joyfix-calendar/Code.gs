@@ -43,13 +43,10 @@ function makeBookmarklet() {
     Logger.log('ยังไม่ได้ทำให้ใช้งานได้เป็นเว็บแอป: กด "ทำให้ใช้งานได้" → "การทำให้ใช้งานได้รายการใหม่" → เว็บแอป ก่อน');
     return;
   }
-  const code = "javascript:(function(){var U='" + url + "',K='" + getToken_() + "';" +
-    "var t=document.body.innerText;" +
-    "for(var i=0;i<frames.length;i++){try{t+='\\n'+frames[i].document.body.innerText}catch(e){}}" +
-    "var f=document.createElement('form');f.method='POST';f.action=U;f.target='_blank';f.style.display='none';" +
-    "[['token',K],['text',t.slice(0,300000)],['page',location.href]].forEach(function(p){" +
-    "var x=document.createElement('textarea');x.name=p[0];x.value=p[1];f.appendChild(x)});" +
-    "document.body.appendChild(f);f.submit();f.remove()})();";
+  // บุ๊กมาร์กแค่โหลดตัวอ่านหน้าจอจากสคริปต์นี้ (แก้ตัวอ่านภายหลังได้โดยไม่ต้องสร้างบุ๊กมาร์กใหม่)
+  const code = "javascript:(function(){var s=document.createElement('script');" +
+    "s.src='" + url + "?js=1&k=" + getToken_() + "&_='+Date.now();" +
+    "s.onerror=function(){alert('โหลดสคริปต์ส่งเข้าปฏิทินไม่ได้')};document.body.appendChild(s)})();";
   Logger.log('คัดลอกบรรทัดถัดไปทั้งบรรทัด ไปใส่ในช่อง URL ของบุ๊กมาร์ก:\n' + code);
 }
 
@@ -79,8 +76,50 @@ function getToken_() {
 // รับข้อมูลจากบุ๊กมาร์ก
 // ---------------------------------------------------------------------------
 
-function doGet() {
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.js === '1') {
+    const js = p.k === getToken_() ? collectorJs_(ScriptApp.getService().getUrl(), p.k)
+      : "alert('รหัสในบุ๊กมาร์กไม่ถูกต้อง รัน makeBookmarklet แล้วสร้างบุ๊กมาร์กใหม่')";
+    return ContentService.createTextOutput(js).setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
   return page_('JoyFix → ปฏิทิน', '<p>สคริปต์พร้อมใช้งาน เปิดหน้ารายละเอียดงานใน JoyFix แล้วกดบุ๊กมาร์กครับ</p>');
+}
+
+/**
+ * โค้ดที่รันบนหน้า JoyFix: อ่านตารางทีละแถว/ทีละช่อง (รวมค่าในช่องกรอก/ตัวเลือก)
+ * ต่อด้วยข้อความทั้งหน้า แล้วส่งมาที่ doPost ในแท็บใหม่
+ */
+function collectorJs_(url, token) {
+  return '(' + function (U, K) {
+    function cellText(c) {
+      var f = c.querySelector('input:not([type=hidden]),select,textarea');
+      if (f && !c.querySelector('table')) {
+        if (f.tagName === 'SELECT') { var o = f.options[f.selectedIndex]; return o ? o.text : ''; }
+        if (f.type === 'checkbox' || f.type === 'radio') return (c.innerText || '').trim();
+        return f.value;
+      }
+      return (c.innerText || '').replace(/\s+/g, ' ').trim();
+    }
+    function rows(doc) {
+      var out = [];
+      [].forEach.call(doc.querySelectorAll('tr'), function (tr) {
+        if (!tr.offsetParent && tr.getClientRects().length === 0) return; // แถวที่ซ่อนอยู่
+        var cs = [].filter.call(tr.children, function (c) { return c.tagName === 'TD' || c.tagName === 'TH'; });
+        if (cs.length) out.push(cs.map(cellText).join('\t'));
+      });
+      return out.join('\n');
+    }
+    var docs = [document];
+    for (var i = 0; i < frames.length; i++) { try { docs.push(frames[i].document); } catch (e) {} }
+    var t = docs.map(function (d) { return rows(d) + '\n=====\n' + d.body.innerText; }).join('\n=====\n');
+    var f = document.createElement('form');
+    f.method = 'POST'; f.action = U; f.target = '_blank'; f.style.display = 'none';
+    [['token', K], ['text', t.slice(0, 300000)], ['page', location.href]].forEach(function (p) {
+      var x = document.createElement('textarea'); x.name = p[0]; x.value = p[1]; f.appendChild(x);
+    });
+    document.body.appendChild(f); f.submit(); f.remove();
+  }.toString() + ')(' + JSON.stringify(url) + ',' + JSON.stringify(token) + ');';
 }
 
 function doPost(e) {
@@ -160,7 +199,9 @@ const FIELD_LABELS = {
 // ป้ายของช่องอื่นบนหน้าเดียวกัน ใช้กันไม่ให้ช่องว่าง (เช่น ผู้ซ่อม ที่ยังไม่มีชื่อ) ไปหยิบป้ายถัดไปมาเป็นค่า
 const KNOWN_LABELS = ['ผู้ส่งคืน', 'ส่งคืนเมื่อ', 'วันที่เริ่มงาน', 'ราคาประมาณ', 'รายละเอียดการรับงาน', 'สาขาที่รับงาน',
   'สถานะประกันการบริการ', 'งาน On-Site', 'ประเภทของงาน', 'รายละเอียดอื่นๆ', 'สิ่งที่นำมาด้วย', 'ความต้องการลูกค้า',
-  'หมายเลขงาน', 'ซ่อมครั้งที่', 'เปิดงานรวม', 'ผู้รับ', 'รับงานเมื่อ', 'หมายเหตุการออกบิล', 'รหัส', 'ที่อยู่', 'โทรศัพท์', 'มือถือ']
+  'หมายเลขงาน', 'ซ่อมครั้งที่', 'เปิดงานรวม', 'ผู้รับ', 'รับงานเมื่อ', 'หมายเหตุการออกบิล', 'รหัส', 'ที่อยู่', 'โทรศัพท์', 'มือถือ',
+  'ยี่ห้อ/ลักษณะ', 'รุ่นเฉพาะ', 'สี', 'SN', 'รหัสอื่นๆ', 'วันที่เริ่มต้นประกัน', 'วันที่หมดประกัน', 'สาขาที่เพิ่ม', 'หมายเหตุ',
+  'ข้อมูลลูกค้า', 'สินค้า', 'การบริการ', 'ผู้รับงาน', 'ผู้เริ่มต้นงาน', 'ผู้ดำเนินการเสร็จ', 'ผู้ปิดงาน', 'รายการ', 'ประเภท']
   .concat([].concat.apply([], Object.keys(FIELD_LABELS).map(k => FIELD_LABELS[k])));
 
 function parseJobText(text) {
@@ -180,7 +221,8 @@ function parseJobText(text) {
  */
 function parseFee_(text) {
   let fee = 0, negative = false;
-  text.split('\n').forEach(line => {
+  // ใช้เฉพาะส่วนตาราง (ก่อนเส้น =====) ไม่ให้นับรายการซ้ำกับข้อความทั้งหน้า
+  text.split('\n=====\n')[0].split('\n').forEach(line => {
     const cells = line.split('\t').map(c => c.trim()).filter(c => c !== '');
     if (cells.length < 4 || !/^\d+\.$/.test(cells[0])) return;
     const nums = cells.filter(c => /^-?[\d,]+\.\d{2}$/.test(c));
@@ -192,16 +234,30 @@ function parseFee_(text) {
   return { fee: fee, paid: fee > 0 && negative };
 }
 
+/**
+ * หาค่าของช่อง รองรับ 3 แบบ:
+ *   ป้าย<TAB>ค่า (แถวเดียวกัน) / ป้าย: ค่า (ช่องเดียวกัน) / ป้ายเป็นหัวคอลัมน์ ค่าอยู่แถวถัดไปตำแหน่งเดียวกัน
+ */
 function findField_(text, labels) {
-  const cells = text.split(/[\n\t]/).map(s => s.trim()).filter(s => s !== '');
+  const rows = text.split('\n').map(r => r.split('\t').map(c => c.trim()));
   for (const label of labels) {
     const re = new RegExp('^' + escapeRe_(label) + '\\s*[:：]?\\s*(.*)$');
-    for (let i = 0; i < cells.length; i++) {
-      const m = cells[i].match(re);
-      if (!m) continue;
-      let v = m[1].trim();
-      if (!v && i + 1 < cells.length && !isLabel_(cells[i + 1])) v = cells[i + 1];
-      if (v) return v.replace(/\s+/g, ' ');
+    for (let r = 0; r < rows.length; r++) {
+      for (let j = 0; j < rows[r].length; j++) {
+        const m = rows[r][j].match(re);
+        if (!m) continue;
+        let v = m[1].trim();
+        if (!v && j + 1 < rows[r].length) {
+          const next = rows[r][j + 1];
+          if (!isLabel_(next)) v = next; // ค่าอยู่ช่องถัดไป (ว่างได้ เช่น ผู้ซ่อมที่ยังไม่มีชื่อ)
+          else if (rows[r + 1] && rows[r + 1].length === rows[r].length && !isLabel_(rows[r + 1][j])) v = rows[r + 1][j];
+        } else if (!v && j === rows[r].length - 1) {
+          // ป้ายอยู่ช่องสุดท้ายของแถว: ค่าอยู่บรรทัดถัดไป
+          const nextRow = (rows.slice(r + 1).find(x => x.join('') !== '') || []);
+          if (nextRow.length === 1 && !isLabel_(nextRow[0])) v = nextRow[0];
+        }
+        if (v) return v.replace(/\s+/g, ' ');
+      }
     }
   }
   return '';
