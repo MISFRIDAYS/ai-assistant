@@ -97,10 +97,15 @@ function calendarOf_(user) {
   return cal;
 }
 
+/**
+ * โค้ดบุ๊กมาร์ก: มีตัวอ่านหน้าจออยู่ในตัว (ไม่ต้องโหลดสคริปต์จาก Google)
+ * ใช้ได้ทุกเครื่อง ไม่ว่า Chrome จะ login บัญชีไหน
+ */
 function bookmarkletFor_(token) {
-  return "javascript:(function(){var s=document.createElement('script');" +
-    "s.src='" + ScriptApp.getService().getUrl() + "?js=1&k=" + token + "&_='+Date.now();" +
-    "s.onerror=function(){alert('โหลดสคริปต์ส่งเข้าปฏิทินไม่ได้')};document.body.appendChild(s)})();";
+  const js = collectorJs_(ScriptApp.getService().getUrl(), token)
+    .replace(/[ \t]\/\/ [^\n]*/g, '')   // ลบคอมเมนต์ท้ายบรรทัด (ไม่งั้นพอรวมเป็นบรรทัดเดียวโค้ดจะพัง)
+    .replace(/\s*\n\s*/g, ' ');
+  return 'javascript:' + js + 'void 0;';
 }
 
 // ---------------------------------------------------------------------------
@@ -311,7 +316,7 @@ function collectorJs_(url, token) {
     function rows(doc) {
       var out = [];
       [].forEach.call(doc.querySelectorAll('tr'), function (tr) {
-        if (!tr.offsetParent && tr.getClientRects().length === 0) return; // แถวที่ซ่อนอยู่
+        if (!tr.offsetParent && tr.getClientRects().length === 0) return;
         var cs = [].filter.call(tr.children, function (c) { return c.tagName === 'TD' || c.tagName === 'TH'; });
         if (cs.length) out.push(cs.map(cellText).join('\t'));
       });
