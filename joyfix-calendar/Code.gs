@@ -300,7 +300,7 @@ function setupPage_(token, user) {
       '<li>กด ⭐ บุ๊กมาร์กหน้านี้ → แก้ไข → ชื่อ <b>ส่งเข้าปฏิทิน</b> → ลบ URL เดิม แล้ววางโค้ดที่คัดลอก → บันทึก</li></ol>' +
       '<textarea readonly rows="4" style="width:100%" onclick="this.select()">' + esc_(bm) + '</textarea>' +
       '<button style="font-size:18px" onclick="copy(this.previousElementSibling)">📋 คัดลอกโค้ดบุ๊กมาร์ก</button></li>' +
-    '<li><b>ใช้งาน</b>: เปิดหน้ารายละเอียดงานใน JoyFix →<ul>' +
+    '<li><b>ใช้งาน</b>: ใน JoyFix แตะเลือกแถวงานในรายการ (หรือเปิดหน้ารายละเอียดงาน) →<ul>' +
       '<li>คอมพิวเตอร์: กดบุ๊กมาร์ก "ส่งเข้าปฏิทิน"</li>' +
       '<li>มือถือ/แท็บเล็ต: แตะช่องที่อยู่ → พิมพ์ <b>ส่งเข้าปฏิทิน</b> → แตะรายการที่มี ⭐</li></ul></li></ol>' +
     '<p style="color:#a00">ลิงก์และบุ๊กมาร์กนี้เป็นของคุณคนเดียว อย่าส่งต่อ</p>' + copyScript_());
