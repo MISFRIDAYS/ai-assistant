@@ -114,8 +114,8 @@ function calendarOf_(user) {
  * โค้ดบุ๊กมาร์ก: มีตัวอ่านหน้าจออยู่ในตัว (ไม่ต้องโหลดสคริปต์จาก Google)
  * ใช้ได้ทุกเครื่อง ไม่ว่า Chrome จะ login บัญชีไหน
  */
-function bookmarkletFor_(token, mode) {
-  const js = collectorJs_(appUrl_(), token, mode)
+function bookmarkletFor_(token) {
+  const js = collectorJs_(appUrl_(), token)
     .replace(/[ \t]\/\/ [^\n]*/g, '')   // ลบคอมเมนต์ท้ายบรรทัด (ไม่งั้นพอรวมเป็นบรรทัดเดียวโค้ดจะพัง)
     .replace(/\s*\n\s*/g, ' ');
   return 'javascript:' + js + 'void 0;';
@@ -140,8 +140,6 @@ function doGet(e) {
 
 function doPost(e) {
   const p = (e && e.parameter) || {};
-  if (p.line) return p.line === lineKey_() ? lineWebhook_(e) : ContentService.createTextOutput('OK');
-  if (p.action === 'line_done' || p.action === 'line_page') return lineStaffAction_(p);
   if (p.action) return adminAction_(p);
 
   const users = getUsers_();
@@ -150,7 +148,6 @@ function doPost(e) {
     return page_('❌ บุ๊กมาร์กนี้ใช้ไม่ได้แล้ว', '<p>ขอลิงก์ตั้งค่าใหม่จากผู้ดูแลร้าน</p>');
   }
   const job = parseJobText(p.text || '');
-  if (p.mode === 'line') return lineStaffPage_(p.token, job, '');
 
   if (!job.jobNo) {
     return page_('⚠️ ไม่พบเลขที่งาน', '<p>เปิดหน้า <b>รายละเอียดงาน</b> ที่มีเลขที่งานก่อน แล้วกดบุ๊กมาร์กอีกครั้ง</p>' +
@@ -239,10 +236,6 @@ function adminAction_(p) {
   } else if (p.action === 'remove' && users[p.token]) {
     msg = '🗑️ ลบ ' + users[p.token].name + ' แล้ว (บุ๊กมาร์กของเขาใช้ไม่ได้ทันที)';
     delete users[p.token];
-  } else if (p.action === 'line_token') {
-    const t = String(p.lineToken || '').trim();
-    PropertiesService.getScriptProperties().setProperty('lineToken', t);
-    msg = t && lineInfo_(true) ? '✅ เชื่อม LINE OA แล้ว' : '❌ token ใช้ไม่ได้ คัดลอก Channel access token (long-lived) มาใหม่';
   } else if (p.action === 'rename' && users[p.token]) {
     users[p.token].name = String(p.name || '').trim() || users[p.token].name;
     msg = '✏️ แก้ชื่อแล้ว';
@@ -288,23 +281,7 @@ function adminPage_(msg) {
     '<li>กด "คัดลอก" ลิงก์ตั้งค่าของเขา แล้วส่งให้ทาง LINE <b>ส่วนตัว</b></li>' +
     '<li>เขาเปิดลิงก์ แล้วทำตาม (แชร์ปฏิทินให้ ' + esc_(me) + ' + สร้างบุ๊กมาร์ก)</li>' +
     '<li>กลับมาหน้านี้ (รีเฟรช) ช่องปฏิทินต้องเป็น ✅</li></ol>' +
-    lineAdminSection_(form) +
     '<p style="color:#a00">ลิงก์หน้านี้เป็นของผู้ดูแลเท่านั้น อย่าแชร์</p>' + copyScript_());
-}
-
-function lineAdminSection_(form) {
-  const info = lineReady_() ? lineInfo_() : null;
-  const quota = info ? lineQuota_() : null;
-  const hook = lineWebhookUrl_();
-  return '<h3>💬 LINE OA (ส่งใบงาน / แจ้งงานเสร็จ / ติดตามงาน)</h3>' +
-    '<p>สถานะ: ' + (info ? '✅ เชื่อมแล้ว: <b>' + esc_(info.displayName) + '</b> (' + esc_(info.basicId) + ')' : '❌ ยังไม่ได้เชื่อม') + '</p>' +
-    (quota ? '<p>ข้อความแจ้งงานเสร็จเดือนนี้: ใช้ไป ' + quota.used + ' / ' + quota.limit + ' (เกินนี้ระบบไม่ส่ง = ไม่เสียเงิน)</p>' : '') +
-    form('line_token', '<p>Channel access token (long-lived) <input name="lineToken" type="password" size="28"></p>', 'บันทึก token') +
-    '<p>Webhook URL (วางใน LINE Developers → Messaging API → Webhook URL):</p>' +
-    '<input value="' + esc_(hook) + '" readonly onclick="this.select()" size="40"> ' +
-    '<button onclick="copy(this.previousElementSibling)">คัดลอก</button>' +
-    (info ? '<p><a href="' + lineDb_().getUrl() + '" target="_blank">📊 เปิด Google Sheet ข้อมูลงานและลูกค้า LINE</a></p>' : '') +
-    '<p style="color:#666">หลังเชื่อมแล้ว ส่ง "ลิงก์ตั้งค่า" ให้พนักงานอีกครั้ง จะมีบุ๊กมาร์ก LINE ลูกค้า เพิ่มมา</p>';
 }
 
 function setupPage_(token, user) {
@@ -325,12 +302,7 @@ function setupPage_(token, user) {
       '<button style="font-size:18px" onclick="copy(this.previousElementSibling)">📋 คัดลอกโค้ดบุ๊กมาร์ก</button></li>' +
     '<li><b>ใช้งาน</b>: ใน JoyFix แตะเลือกแถวงานในรายการ (หรือเปิดหน้ารายละเอียดงาน) →<ul>' +
       '<li>คอมพิวเตอร์: กดบุ๊กมาร์ก "ส่งเข้าปฏิทิน"</li>' +
-      '<li>มือถือ/แท็บเล็ต: แตะช่องที่อยู่ → พิมพ์ <b>ส่งเข้าปฏิทิน</b> → แตะรายการที่มี ⭐</li></ul></li>' +
-    (lineReady_() ? '<li><b>บุ๊กมาร์ก LINE ลูกค้า</b> (ส่งใบงาน + แจ้งงานเสร็จทาง LINE OA) สร้างแบบเดียวกัน ชื่อ <b>LINE ลูกค้า</b>' +
-      '<textarea readonly rows="4" style="width:100%" onclick="this.select()">' + esc_(bookmarkletFor_(token, 'line')) + '</textarea>' +
-      '<button style="font-size:18px" onclick="copy(this.previousElementSibling)">📋 คัดลอกโค้ดบุ๊กมาร์ก LINE</button>' +
-      '<br>ใช้งาน: เลือกงานใน JoyFix แล้วกด "LINE ลูกค้า" → ให้ลูกค้าสแกน QR / งานเสร็จกด "แจ้งลูกค้าว่างานเสร็จ"</li>' : '') +
-    '</ol>' +
+      '<li>มือถือ/แท็บเล็ต: แตะช่องที่อยู่ → พิมพ์ <b>ส่งเข้าปฏิทิน</b> → แตะรายการที่มี ⭐</li></ul></li></ol>' +
     '<p style="color:#a00">ลิงก์และบุ๊กมาร์กนี้เป็นของคุณคนเดียว อย่าส่งต่อ</p>' + copyScript_());
 }
 
@@ -347,8 +319,8 @@ function copyScript_() {
  *   - อยู่หน้ารายละเอียดงาน (ไม่มีแถวที่เลือก): อ่านทั้งหน้าเหมือนเดิม
  * อ่านตารางทีละแถว/ทีละช่อง (รวมค่าในช่องกรอก/ตัวเลือก) ต่อด้วยข้อความทั้งส่วน
  */
-function collectorJs_(url, token, mode) {
-  return '(' + function (U, K, M) {
+function collectorJs_(url, token) {
+  return '(' + function (U, K) {
     var B = document.body;
     function vis(e) { return !!(e.offsetParent || e.getClientRects().length); }
     function cellText(c) {
@@ -404,7 +376,7 @@ function collectorJs_(url, token, mode) {
     function send(text, target) {
       var f = document.createElement('form');
       f.method = 'POST'; f.action = U; f.target = target; f.style.display = 'none';
-      [['token', K], ['mode', M], ['text', text.slice(0, 300000)], ['page', location.href]].forEach(function (p) {
+      [['token', K], ['text', text.slice(0, 300000)], ['page', location.href]].forEach(function (p) {
         var x = document.createElement('textarea'); x.name = p[0]; x.value = p[1]; f.appendChild(x);
       });
       B.appendChild(f); f.submit(); f.remove();
@@ -476,7 +448,7 @@ function collectorJs_(url, token, mode) {
         say('❌ เปิดหน้ารายละเอียดงาน #' + no + ' ไม่ได้<br>ให้กด "ดูข้อมูล" เองก่อน แล้วกดปุ่มส่งเข้าปฏิทินอีกครั้ง');
       }
     }, 700);
-  }.toString() + ')(' + JSON.stringify(url) + ',' + JSON.stringify(token) + ',' + JSON.stringify(mode || '') + ');';
+  }.toString() + ')(' + JSON.stringify(url) + ',' + JSON.stringify(token) + ');';
 }
 
 // ---------------------------------------------------------------------------
@@ -494,11 +466,6 @@ const FIELD_LABELS = {
   vat: ['รวมภาษี/Total VAT', 'Total VAT'],
   total: ['ราคาสุทธิ/Total', 'ราคาสุทธิ'],
   workNote: ['หมายเหตุการทำงาน'],
-  // ใช้ในใบงาน LINE
-  request: ['ความต้องการลูกค้า'],
-  brand: ['ยี่ห้อ/ลักษณะ'],
-  model: ['รุ่นเฉพาะ'],
-  receivedAt: ['รับงานเมื่อ'],
 };
 
 // ป้ายของช่องอื่นบนหน้าเดียวกัน ใช้กันไม่ให้ช่องว่าง (เช่น ผู้ซ่อม ที่ยังไม่มีชื่อ) ไปหยิบป้ายถัดไปมาเป็นค่า
