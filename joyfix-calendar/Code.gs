@@ -341,7 +341,33 @@ function collectorJs_(url, token) {
       });
       return out.join('\n');
     }
-    function grab(root) { root = root.body || root; return rows(root) + '\n=====\n' + root.innerText; }
+    function fields(root) {
+      var out = [];
+      [].forEach.call(root.querySelectorAll('input,select,textarea'), function (f) {
+        if (f.type === 'hidden' || f.type === 'button' || f.type === 'submit' || !vis(f) || f.closest('td,th')) return;
+        var l = null;
+        if (f.id) { try { l = root.querySelector('label[for="' + CSS.escape(f.id) + '"]'); } catch (e) {} }
+        if (!l) { var it = f.closest('.x-form-item,.form-group,.field,li,p'); if (it) l = it.querySelector('label'); }
+        if (!l) return;
+        var v = f.tagName === 'SELECT' ? (f.options[f.selectedIndex] || {}).text || '' : f.value;
+        out.push(l.textContent.replace(/\s+/g, ' ').replace(/\s*[:：]\s*$/, '').trim() + '\t' + String(v).replace(/\s+/g, ' ').trim());
+      });
+      return out.join('\n');
+    }
+    function grab(root) { root = root.body || root; return rows(root) + '\n' + fields(root) + '\n=====\n' + root.innerText; }
+    function rowInfo(sel) {
+      var g = sel.closest('.x-grid3,.x-grid,.x-grid-panel,.x-panel,table') || document;
+      var hs = [].map.call(g.querySelectorAll('.x-grid3-hd-inner,.x-column-header-text'), function (h) { return h.textContent.replace(/\s+/g, ' ').trim(); });
+      var cs = [].map.call(sel.querySelectorAll('.x-grid3-cell-inner,.x-grid-cell-inner'), function (c) { return c.textContent.replace(/\s+/g, ' ').trim(); });
+      if (!hs.length || hs.length !== cs.length) return '';
+      var out = [];
+      hs.forEach(function (h, i) {
+        if (!cs[i]) return;
+        if (h.indexOf('ลูกค้า') === 0) out.push('ชื่อลูกค้า\t' + cs[i]);
+        if (h.indexOf('ชนิดของ') === 0) out.push('ชนิดของงาน\t' + cs[i]);
+      });
+      return out.join('\n');
+    }
     function docs() {
       var d = [document];
       for (var i = 0; i < frames.length; i++) { try { if (frames[i].document.body) d.push(frames[i].document); } catch (e) {} }
@@ -397,8 +423,9 @@ function collectorJs_(url, token) {
       return null;
     }
 
+    var info = rowInfo(sel);
     var first = detail();
-    if (first) { send(first, name); return; }
+    if (first) { send(info + '\n' + first, name); return; }
 
     var btn = [].filter.call(document.querySelectorAll('button,a,span,em,td,div'), function (e) {
       return (e.textContent || '').trim() === 'ดูข้อมูล' && vis(e) &&
@@ -411,7 +438,7 @@ function collectorJs_(url, token) {
     var start = Date.now(), last = null, triedDbl = !btn;
     var iv = setInterval(function () {
       var t = detail();
-      if (t && t === last) { clearInterval(iv); send(t, name); return; }
+      if (t && t === last) { clearInterval(iv); send(info + '\n' + t, name); return; }
       last = t;
       if (!t && !triedDbl && Date.now() - start > 4000) {
         triedDbl = true; fire(sel.querySelector('td,div') || sel, ['mousedown', 'mouseup', 'click', 'dblclick']);
