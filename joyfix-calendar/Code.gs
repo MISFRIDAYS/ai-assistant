@@ -1,31 +1,26 @@
 /**
- * JoyFix → Google Calendar (ปุ่มกดส่งทีละงาน)
+ * JoyFix → Google Calendar (ระบบกลางของร้าน: ปุ่มกดส่งทีละงาน)
  *
- * เปิดหน้ารายละเอียดงานใน JoyFix แล้วกดบุ๊กมาร์ก "ส่งเข้าปฏิทิน"
- * บุ๊กมาร์กจะส่งข้อความบนหน้าจอมาที่สคริปต์นี้ สคริปต์อ่าน เลขที่งาน ลูกค้า ชนิดงาน วันนัดหมาย
- * ราคา และหมายเหตุการทำงาน แล้วลงนัดใน Google Calendar (กดซ้ำงานเดิม = อัปเดตนัดเดิม ไม่ซ้ำ)
+ * พนักงานแต่ละคนมีบุ๊กมาร์ก "ส่งเข้าปฏิทิน" ของตัวเอง
+ * เปิดหน้ารายละเอียดงานใน JoyFix → กดบุ๊กมาร์ก → งานลงปฏิทินของคนที่กด
  *
- * ติดตั้ง (ทำครั้งเดียว ดู README.md):
+ * สคริปต์ติดตั้งครั้งเดียวที่บัญชีกลาง (ผู้ดูแล) พนักงานแชร์ปฏิทินของตัวเองให้บัญชีกลาง
+ * แบบ "ทำการเปลี่ยนแปลงกิจกรรม" แล้วผู้ดูแลเพิ่มชื่อในหน้า "จัดการพนักงาน"
+ *
+ * ติดตั้ง (ผู้ดูแล ทำครั้งเดียว ดู README.md):
  *   1. วางโค้ดนี้ใน script.google.com แล้วบันทึก
- *   2. ทำให้ใช้งานได้ → การทำให้ใช้งานได้รายการใหม่ → เว็บแอป
- *      ดำเนินการในฐานะ: ฉัน / ผู้ที่มีสิทธิ์เข้าถึง: ทุกคน
- *   3. รันฟังก์ชัน makeBookmarklet → คัดลอกโค้ดบุ๊กมาร์กจาก log ไปสร้างบุ๊กมาร์กใน Chrome
+ *   2. ทำให้ใช้งานได้ → เว็บแอป (ดำเนินการในฐานะ: ฉัน / ผู้ที่มีสิทธิ์เข้าถึง: ทุกคน)
+ *   3. รัน adminLink → เปิดลิงก์ใน log = หน้าจัดการพนักงาน
  */
 
 const CONFIG = {
-  // ปฏิทินที่จะลงนัด: 'primary' = ปฏิทินหลักของบัญชีที่ติดตั้งสคริปต์
-  calendarId: 'primary',
-
-  // ชื่อเราใน JoyFix: ถ้าช่อง "ผู้ซ่อม" เป็นชื่อคนอื่น จะเตือนก่อนลงปฏิทิน
-  myNames: ['ยศกร'],
-
-  // วันเวลาของนัด: false = เวลาที่กดปุ่ม (บันทึกงานที่ทำ), true = วันนัดหมายใน JoyFix (ถ้ามี)
+  // วันเวลาของนัด: false = เวลาที่กดปุ่ม, true = วันนัดหมายใน JoyFix (ถ้ามี)
   useAppointmentDate: false,
 
   // ความยาวนัด (นาที) เมื่อใช้เวลาที่กดปุ่ม
   durationMinutes: 60,
 
-  // ชื่อลูกค้าในชื่อนัด: true = ชื่อแรกอย่างเดียว (เช่น "กัณหา"), false = ชื่อเต็ม
+  // ชื่อลูกค้าในชื่อนัด: true = ชื่อแรกอย่างเดียว, false = ชื่อเต็ม
   customerFirstNameOnly: true,
 
   // แจ้งเตือนก่อนนัด (นาที) [] = ไม่แจ้งเตือน
@@ -33,27 +28,27 @@ const CONFIG = {
 };
 
 // ---------------------------------------------------------------------------
-// ติดตั้ง
+// ผู้ดูแล: รันใน script.google.com
 // ---------------------------------------------------------------------------
 
-/** สร้างโค้ดบุ๊กมาร์ก (รันหลังจากทำให้ใช้งานได้เป็นเว็บแอปแล้ว) */
-function makeBookmarklet() {
+/** แสดงลิงก์หน้า "จัดการพนักงาน" (ลิงก์นี้เป็นของผู้ดูแลเท่านั้น อย่าแชร์) */
+function adminLink() {
   const url = ScriptApp.getService().getUrl();
   if (!url) {
     Logger.log('ยังไม่ได้ทำให้ใช้งานได้เป็นเว็บแอป: กด "ทำให้ใช้งานได้" → "การทำให้ใช้งานได้รายการใหม่" → เว็บแอป ก่อน');
     return;
   }
-  // บุ๊กมาร์กแค่โหลดตัวอ่านหน้าจอจากสคริปต์นี้ (แก้ตัวอ่านภายหลังได้โดยไม่ต้องสร้างบุ๊กมาร์กใหม่)
-  const code = "javascript:(function(){var s=document.createElement('script');" +
-    "s.src='" + url + "?js=1&k=" + getToken_() + "&_='+Date.now();" +
-    "s.onerror=function(){alert('โหลดสคริปต์ส่งเข้าปฏิทินไม่ได้')};document.body.appendChild(s)})();";
-  Logger.log('คัดลอกบรรทัดถัดไปทั้งบรรทัด ไปใส่ในช่อง URL ของบุ๊กมาร์ก:\n' + code);
+  getUsers_(); // ย้ายข้อมูลจากรุ่นก่อน (ถ้ามี)
+  Logger.log('เปิดลิงก์นี้เพื่อจัดการพนักงาน (อย่าแชร์ลิงก์นี้):\n' + url + '?admin=' + adminKey_());
 }
 
-/** เปลี่ยนรหัสลับ (ถ้าเผลอแชร์บุ๊กมาร์กให้คนอื่น) แล้วรัน makeBookmarklet ใหม่ */
-function resetToken() {
-  PropertiesService.getScriptProperties().deleteProperty('token');
-  Logger.log('เปลี่ยนรหัสลับแล้ว รัน makeBookmarklet แล้วสร้างบุ๊กมาร์กใหม่');
+/** ชื่อเดิมจากรุ่นก่อน: แสดงลิงก์ผู้ดูแลเหมือน adminLink */
+function makeBookmarklet() { adminLink(); }
+
+/** เปลี่ยนรหัสผู้ดูแล (ถ้าลิงก์ผู้ดูแลหลุด) */
+function resetAdminKey() {
+  PropertiesService.getScriptProperties().deleteProperty('adminKey');
+  adminLink();
 }
 
 /** หยุดตัวตั้งเวลาเก่า (ระบบอ่านอีเมลรุ่นก่อน) ถ้ายังมีอยู่ */
@@ -62,28 +57,231 @@ function stopAutomation() {
   Logger.log('ลบตัวตั้งเวลาทั้งหมดแล้ว');
 }
 
-function getToken_() {
+// ---------------------------------------------------------------------------
+// ข้อมูลพนักงาน: { token: { name: 'ยศกร', calendarId: 'xxx@gmail.com' | 'primary', legacy?: true } }
+// ---------------------------------------------------------------------------
+
+function getUsers_() {
   const props = PropertiesService.getScriptProperties();
-  let token = props.getProperty('token');
-  if (!token) {
-    token = Utilities.getUuid().replace(/-/g, '');
-    props.setProperty('token', token);
+  let users = JSON.parse(props.getProperty('users') || 'null');
+  if (!users) {
+    users = {};
+    // รุ่นก่อนมีบุ๊กมาร์กเดียวของเจ้าของสคริปต์: ย้ายมาเป็นพนักงานคนแรก บุ๊กมาร์กเดิมใช้ต่อได้
+    const old = props.getProperty('token');
+    if (old) users[old] = { name: 'ยศกร', calendarId: 'primary', legacy: true };
+    props.setProperty('users', JSON.stringify(users));
   }
-  return token;
+  return users;
+}
+
+function saveUsers_(users) {
+  PropertiesService.getScriptProperties().setProperty('users', JSON.stringify(users));
+}
+
+function adminKey_() {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty('adminKey');
+  if (!key) {
+    key = Utilities.getUuid().replace(/-/g, '');
+    props.setProperty('adminKey', key);
+  }
+  return key;
+}
+
+function calendarOf_(user) {
+  if (user.calendarId === 'primary') return CalendarApp.getDefaultCalendar();
+  let cal = CalendarApp.getCalendarById(user.calendarId);
+  if (!cal) {
+    try { cal = CalendarApp.subscribeToCalendar(user.calendarId); } catch (e) { cal = null; }
+  }
+  return cal;
+}
+
+function bookmarkletFor_(token) {
+  return "javascript:(function(){var s=document.createElement('script');" +
+    "s.src='" + ScriptApp.getService().getUrl() + "?js=1&k=" + token + "&_='+Date.now();" +
+    "s.onerror=function(){alert('โหลดสคริปต์ส่งเข้าปฏิทินไม่ได้')};document.body.appendChild(s)})();";
 }
 
 // ---------------------------------------------------------------------------
-// รับข้อมูลจากบุ๊กมาร์ก
+// หน้าเว็บ
 // ---------------------------------------------------------------------------
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  const users = getUsers_();
   if (p.js === '1') {
-    const js = p.k === getToken_() ? collectorJs_(ScriptApp.getService().getUrl(), p.k)
-      : "alert('รหัสในบุ๊กมาร์กไม่ถูกต้อง รัน makeBookmarklet แล้วสร้างบุ๊กมาร์กใหม่')";
+    const js = users[p.k] ? collectorJs_(ScriptApp.getService().getUrl(), p.k)
+      : "alert('บุ๊กมาร์กนี้ใช้ไม่ได้แล้ว ขอลิงก์ตั้งค่าใหม่จากผู้ดูแล')";
     return ContentService.createTextOutput(js).setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
-  return page_('JoyFix → ปฏิทิน', '<p>สคริปต์พร้อมใช้งาน เปิดหน้ารายละเอียดงานใน JoyFix แล้วกดบุ๊กมาร์กครับ</p>');
+  if (p.setup && users[p.setup]) return setupPage_(p.setup, users[p.setup]);
+  if (p.admin && p.admin === adminKey_()) return adminPage_('');
+  return page_('JoyFix → ปฏิทิน', '<p>ระบบพร้อมใช้งาน ขอลิงก์ตั้งค่าของคุณจากผู้ดูแลร้าน</p>');
+}
+
+function doPost(e) {
+  const p = (e && e.parameter) || {};
+  if (p.action) return adminAction_(p);
+
+  const users = getUsers_();
+  const user = users[p.token];
+  if (!user) {
+    return page_('❌ บุ๊กมาร์กนี้ใช้ไม่ได้แล้ว', '<p>ขอลิงก์ตั้งค่าใหม่จากผู้ดูแลร้าน</p>');
+  }
+  const job = parseJobText(p.text || '');
+
+  if (!job.jobNo) {
+    return page_('⚠️ ไม่พบเลขที่งาน', '<p>เปิดหน้า <b>รายละเอียดงาน</b> ที่มีเลขที่งานก่อน แล้วกดบุ๊กมาร์กอีกครั้ง</p>' +
+      debug_(p.text, true));
+  }
+  if (job.technician && !isMyName_(job.technician, user.name) && p.force !== '1') {
+    return page_('⚠️ งานนี้ผู้ซ่อมคือ ' + esc_(job.technician),
+      '<p>ไม่ใช่ชื่อคุณ (' + esc_(user.name) + ') จึงยังไม่ลงปฏิทิน</p>' + preview_(job) +
+      '<form method="post" action="' + ScriptApp.getService().getUrl() + '" target="_top">' +
+      '<input type="hidden" name="token" value="' + esc_(p.token) + '">' +
+      '<textarea name="text" style="display:none">' + esc_(p.text) + '</textarea>' +
+      '<input type="hidden" name="force" value="1"><button>ลงปฏิทินอยู่ดี</button></form>');
+  }
+
+  const calendar = calendarOf_(user);
+  if (!calendar) {
+    return page_('❌ ยังเข้าปฏิทินของ ' + esc_(user.name) + ' ไม่ได้',
+      '<p>แชร์ปฏิทินให้ <b>' + esc_(Session.getEffectiveUser().getEmail()) + '</b> แบบ "ทำการเปลี่ยนแปลงกิจกรรม" ก่อน ' +
+      '(ดูวิธีในลิงก์ตั้งค่าที่ได้รับจากผู้ดูแล)</p>');
+  }
+  const result = saveEvent_(calendar, job, user.legacy ? 'job_' + job.jobNo : 'job_' + p.token.slice(0, 8) + '_' + job.jobNo);
+  return page_((result.updated ? '🔄 อัปเดตนัดแล้ว' : '✅ ลงปฏิทินแล้ว') + ': งาน #' + esc_(job.jobNo),
+    '<p>ปฏิทินของ <b>' + esc_(user.name) + '</b></p>' + preview_(job) +
+    '<p><a href="' + result.link + '" target="_blank">เปิดใน Google Calendar</a></p>' +
+    '<p style="color:#888">ปิดแท็บนี้ได้เลย</p>' + debug_(p.text, !job.customer));
+}
+
+function saveEvent_(calendar, job, key) {
+  const props = PropertiesService.getScriptProperties();
+  const title = buildTitle_(job);
+  const description = buildDescription_(job);
+
+  const oldId = props.getProperty(key);
+  let event = null;
+  try { event = oldId ? calendar.getEventById(oldId) : null; } catch (e) { event = null; }
+  const updated = !!event;
+  const useAppt = CONFIG.useAppointmentDate && job.date;
+  if (event) {
+    // กดซ้ำ: อัปเดตข้อความ (เวลาเดิมคงไว้ ยกเว้นตั้งให้ใช้วันนัดหมาย)
+    event.setTitle(title);
+    event.setDescription(description);
+    if (useAppt) event.setAllDayDate(job.date);
+  } else if (useAppt) {
+    event = calendar.createAllDayEvent(title, job.date, { description: description });
+  } else {
+    const start = new Date();
+    event = calendar.createEvent(title, start, new Date(start.getTime() + CONFIG.durationMinutes * 60000),
+      { description: description });
+  }
+  if (!updated) {
+    event.removeAllReminders();
+    CONFIG.reminderMinutes.forEach(m => event.addPopupReminder(m));
+    props.setProperty(key, event.getId());
+  }
+  const d = Utilities.formatDate(event.getStartTime(), Session.getScriptTimeZone(), 'yyyy/M/d');
+  return { updated: updated, link: 'https://calendar.google.com/calendar/r/day/' + d };
+}
+
+// ---------------------------------------------------------------------------
+// หน้าจัดการพนักงาน (ผู้ดูแล)
+// ---------------------------------------------------------------------------
+
+function adminAction_(p) {
+  if (p.admin !== adminKey_()) return page_('❌ ไม่ได้รับอนุญาต', '');
+  const users = getUsers_();
+  let msg = '';
+  if (p.action === 'add') {
+    const name = String(p.name || '').trim();
+    let cal = String(p.calendar || '').trim().toLowerCase();
+    if (!name || !cal) return adminPage_('⚠️ ใส่ทั้งชื่อใน JoyFix และอีเมล Google');
+    if (cal === Session.getEffectiveUser().getEmail().toLowerCase()) cal = 'primary';
+    const token = Utilities.getUuid().replace(/-/g, '');
+    users[token] = { name: name, calendarId: cal };
+    msg = '✅ เพิ่ม ' + name + ' แล้ว ส่ง "ลิงก์ตั้งค่า" ให้เขาทาง LINE ส่วนตัว';
+  } else if (p.action === 'remove' && users[p.token]) {
+    msg = '🗑️ ลบ ' + users[p.token].name + ' แล้ว (บุ๊กมาร์กของเขาใช้ไม่ได้ทันที)';
+    delete users[p.token];
+  } else if (p.action === 'rename' && users[p.token]) {
+    users[p.token].name = String(p.name || '').trim() || users[p.token].name;
+    msg = '✏️ แก้ชื่อแล้ว';
+  }
+  saveUsers_(users);
+  return adminPage_(msg);
+}
+
+function adminPage_(msg) {
+  const url = ScriptApp.getService().getUrl();
+  const key = adminKey_();
+  const me = Session.getEffectiveUser().getEmail();
+  const users = getUsers_();
+  const form = (action, fields, button, extra) =>
+    '<form method="post" action="' + url + '" target="_top" style="display:inline" ' + (extra || '') + '>' +
+    '<input type="hidden" name="admin" value="' + key + '"><input type="hidden" name="action" value="' + action + '">' +
+    fields + '<button>' + button + '</button></form>';
+
+  const rows = Object.keys(users).map(t => {
+    const u = users[t];
+    const ok = !!calendarOf_(u);
+    const setup = url + '?setup=' + t;
+    return '<tr><td>' + form('rename', '<input type="hidden" name="token" value="' + t + '">' +
+        '<input name="name" value="' + esc_(u.name) + '" size="10">', '💾') + '</td>' +
+      '<td>' + esc_(u.calendarId === 'primary' ? me : u.calendarId) + '<br>' +
+        (ok ? '✅ เข้าปฏิทินได้' : '❌ ยังไม่ได้แชร์ปฏิทินให้ ' + esc_(me)) + '</td>' +
+      '<td><input value="' + esc_(setup) + '" readonly onclick="this.select()" size="22"> ' +
+        '<button onclick="copy(this.previousElementSibling)">คัดลอก</button></td>' +
+      '<td>' + form('remove', '<input type="hidden" name="token" value="' + t + '">', 'ลบ',
+        'onsubmit="return confirm(\'ลบ ' + esc_(u.name) + '?\')"') + '</td></tr>';
+  }).join('');
+
+  return page_('👥 จัดการพนักงาน (JoyFix → ปฏิทิน)',
+    (msg ? '<p style="background:#eef;padding:8px">' + esc_(msg) + '</p>' : '') +
+    '<table border="1" cellpadding="6" style="border-collapse:collapse;width:100%">' +
+    '<tr><th>ชื่อใน JoyFix</th><th>ปฏิทิน</th><th>ลิงก์ตั้งค่า (ส่งให้พนักงาน)</th><th></th></tr>' +
+    (rows || '<tr><td colspan="4">ยังไม่มีพนักงาน</td></tr>') + '</table>' +
+    '<h3>➕ เพิ่มพนักงาน</h3>' +
+    form('add', '<p>ชื่อใน JoyFix (ชื่อจริง ตามช่อง "ผู้ซ่อม") <input name="name" placeholder="เช่น วิเชษฐา"></p>' +
+      '<p>อีเมล Google ของเขา (ปฏิทินที่จะลง) <input name="calendar" type="email" placeholder="name@gmail.com" size="28"></p>', 'เพิ่ม') +
+    '<h3>ขั้นตอนต่อพนักงาน 1 คน</h3><ol>' +
+    '<li>เพิ่มชื่อและอีเมลด้านบน</li>' +
+    '<li>กด "คัดลอก" ลิงก์ตั้งค่าของเขา แล้วส่งให้ทาง LINE <b>ส่วนตัว</b></li>' +
+    '<li>เขาเปิดลิงก์ แล้วทำตาม (แชร์ปฏิทินให้ ' + esc_(me) + ' + สร้างบุ๊กมาร์ก)</li>' +
+    '<li>กลับมาหน้านี้ (รีเฟรช) ช่องปฏิทินต้องเป็น ✅</li></ol>' +
+    '<p style="color:#a00">ลิงก์หน้านี้เป็นของผู้ดูแลเท่านั้น อย่าแชร์</p>' + copyScript_());
+}
+
+function setupPage_(token, user) {
+  const me = Session.getEffectiveUser().getEmail();
+  const bm = bookmarkletFor_(token);
+  const shareStep = user.calendarId === 'primary' ? '' :
+    '<li><b>แชร์ปฏิทินให้ระบบ (ครั้งเดียว)</b> — ต้องทำในเบราว์เซอร์ (มือถือ/แท็บเล็ตให้เปิด calendar.google.com แบบ "เว็บไซต์เดสก์ท็อป")<ol>' +
+      '<li>เปิด <a href="https://calendar.google.com/calendar/r/settings" target="_blank">ตั้งค่า Google Calendar</a> ด้วยบัญชี <b>' + esc_(user.calendarId) + '</b></li>' +
+      '<li>ทางซ้าย "การตั้งค่าสำหรับปฏิทินของฉัน" → เลือกปฏิทินชื่อของคุณ</li>' +
+      '<li>"แชร์กับบุคคลหรือกลุ่มที่เจาะจง" → เพิ่มบุคคล → ใส่ <b>' + esc_(me) + '</b></li>' +
+      '<li>สิทธิ์: <b>ทำการเปลี่ยนแปลงกิจกรรม</b> → ส่ง</li></ol></li>';
+  return page_('📅 ตั้งค่าปุ่ม "ส่งเข้าปฏิทิน" ของ ' + esc_(user.name),
+    '<ol>' + shareStep +
+    '<li><b>สร้างบุ๊กมาร์กใน Chrome</b><ol>' +
+      '<li>กด "คัดลอกโค้ดบุ๊กมาร์ก" ด้านล่าง</li>' +
+      '<li>กด ⭐ บุ๊กมาร์กหน้านี้ → แก้ไข → ชื่อ <b>ส่งเข้าปฏิทิน</b> → ลบ URL เดิม แล้ววางโค้ดที่คัดลอก → บันทึก</li></ol>' +
+      '<textarea readonly rows="4" style="width:100%" onclick="this.select()">' + esc_(bm) + '</textarea>' +
+      '<button style="font-size:18px" onclick="copy(this.previousElementSibling)">📋 คัดลอกโค้ดบุ๊กมาร์ก</button></li>' +
+    '<li><b>ใช้งาน</b>: เปิดหน้ารายละเอียดงานใน JoyFix →<ul>' +
+      '<li>คอมพิวเตอร์: กดบุ๊กมาร์ก "ส่งเข้าปฏิทิน"</li>' +
+      '<li>มือถือ/แท็บเล็ต: แตะช่องที่อยู่ → พิมพ์ <b>ส่งเข้าปฏิทิน</b> → แตะรายการที่มี ⭐</li></ul></li></ol>' +
+    '<p style="color:#a00">ลิงก์และบุ๊กมาร์กนี้เป็นของคุณคนเดียว อย่าส่งต่อ</p>' + copyScript_());
+}
+
+function copyScript_() {
+  return '<script>function copy(el){el.select();el.setSelectionRange(0,99999);' +
+    'var ok=false;try{ok=document.execCommand("copy")}catch(e){}' +
+    'if(navigator.clipboard){navigator.clipboard.writeText(el.value).then(function(){alert("คัดลอกแล้ว")},function(){if(!ok)alert("กดค้างที่ช่องแล้วเลือก คัดลอก")});}' +
+    'else alert(ok?"คัดลอกแล้ว":"กดค้างที่ช่องแล้วเลือก คัดลอก")}</script>';
 }
 
 /**
@@ -120,63 +318,6 @@ function collectorJs_(url, token) {
     });
     document.body.appendChild(f); f.submit(); f.remove();
   }.toString() + ')(' + JSON.stringify(url) + ',' + JSON.stringify(token) + ');';
-}
-
-function doPost(e) {
-  const p = (e && e.parameter) || {};
-  if (p.token !== getToken_()) {
-    return page_('❌ ไม่ได้รับอนุญาต', '<p>รหัสในบุ๊กมาร์กไม่ถูกต้อง รัน makeBookmarklet แล้วสร้างบุ๊กมาร์กใหม่</p>');
-  }
-  const job = parseJobText(p.text || '');
-
-  if (!job.jobNo) {
-    return page_('⚠️ ไม่พบเลขที่งาน', '<p>เปิดหน้า <b>รายละเอียดงาน</b> ที่มีเลขที่งานก่อน แล้วกดบุ๊กมาร์กอีกครั้ง</p>' +
-      debug_(p.text, true));
-  }
-  if (job.technician && !isMyName_(job.technician) && p.force !== '1') {
-    return page_('⚠️ งานนี้ผู้ซ่อมคือ ' + esc_(job.technician),
-      '<p>ไม่ใช่ชื่อคุณ (' + esc_(CONFIG.myNames.join(', ')) + ') จึงยังไม่ลงปฏิทิน</p>' + preview_(job) +
-      '<form method="post"><input type="hidden" name="token" value="' + esc_(p.token) + '">' +
-      '<textarea name="text" style="display:none">' + esc_(p.text) + '</textarea>' +
-      '<input type="hidden" name="force" value="1"><button>ลงปฏิทินอยู่ดี</button></form>');
-  }
-
-  const result = saveEvent_(job);
-  return page_((result.updated ? '🔄 อัปเดตนัดแล้ว' : '✅ ลงปฏิทินแล้ว') + ': งาน #' + esc_(job.jobNo),
-    preview_(job) + '<p><a href="' + result.link + '" target="_blank">เปิดใน Google Calendar</a></p>' +
-    '<p style="color:#888">ปิดแท็บนี้ได้เลย</p>' + debug_(p.text, !job.customer));
-}
-
-function saveEvent_(job) {
-  const props = PropertiesService.getScriptProperties();
-  const calendar = CalendarApp.getCalendarById(CONFIG.calendarId) || CalendarApp.getDefaultCalendar();
-  const key = 'job_' + job.jobNo;
-  const title = buildTitle_(job);
-  const description = buildDescription_(job);
-
-  const oldId = props.getProperty(key);
-  let event = oldId ? calendar.getEventById(oldId) : null;
-  const updated = !!event;
-  const useAppt = CONFIG.useAppointmentDate && job.date;
-  if (event) {
-    // กดซ้ำ: อัปเดตข้อความ (เวลาเดิมคงไว้ ยกเว้นตั้งให้ใช้วันนัดหมาย)
-    event.setTitle(title);
-    event.setDescription(description);
-    if (useAppt) event.setAllDayDate(job.date);
-  } else if (useAppt) {
-    event = calendar.createAllDayEvent(title, job.date, { description: description });
-  } else {
-    const start = new Date();
-    event = calendar.createEvent(title, start, new Date(start.getTime() + CONFIG.durationMinutes * 60000),
-      { description: description });
-  }
-  if (!updated) {
-    event.removeAllReminders();
-    CONFIG.reminderMinutes.forEach(m => event.addPopupReminder(m));
-    props.setProperty(key, event.getId());
-  }
-  const d = Utilities.formatDate(event.getStartTime(), Session.getScriptTimeZone(), 'yyyy/M/d');
-  return { updated: updated, link: 'https://calendar.google.com/calendar/r/day/' + d };
 }
 
 // ---------------------------------------------------------------------------
@@ -352,9 +493,13 @@ function page_(title, body) {
 // ตัวช่วย
 // ---------------------------------------------------------------------------
 
-function isMyName_(value) {
+/** ชื่อพนักงานใส่ได้หลายชื่อคั่นด้วย , เช่น "ยศกร, โอ๊ต" */
+function isMyName_(value, names) {
   const v = String(value).replace(/\s+/g, '').toLowerCase();
-  return CONFIG.myNames.some(n => n && v.indexOf(String(n).replace(/\s+/g, '').toLowerCase()) !== -1);
+  return String(names).split(',').some(n => {
+    n = n.replace(/\s+/g, '').toLowerCase();
+    return n && v.indexOf(n) !== -1;
+  });
 }
 
 function esc_(s) {
