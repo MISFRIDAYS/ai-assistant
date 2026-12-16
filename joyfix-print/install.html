@@ -55,7 +55,7 @@
 <script id="src">
 function joyfixPrint() {
   try {
-  var KEY = 'joyfixPrintBox3', TEXTS = 'joyfixPrintTexts2';
+  var KEY = 'joyfixPrintBox3', TEXTS = 'joyfixPrintTexts3';
   var DEF = { left: 5, top: 150, width: 170, height: 50, size: 12 };
   var PX = 96 / 25.4; /* px ต่อ 1 มม. */
 
@@ -124,7 +124,7 @@ function joyfixPrint() {
     }
   }
   if (!sheet) {
-    var msg = 'พิมพ์ปิดงาน v6: ไม่เจอเอกสารในหน้านี้ (' + docs.map(function (x) {
+    var msg = 'พิมพ์ปิดงาน v7: ไม่เจอเอกสารในหน้านี้ (' + docs.map(function (x) {
       var t = (x.d.body && x.d.body.innerText) || '';
       return 'ชั้น' + x.depth + ':' + t.length + (/ราคาสุทธิ/.test(t) ? '✓' : '') + (/ราคา/.test(t) ? 'r' : '');
     }).join(' ');
@@ -181,6 +181,7 @@ function joyfixPrint() {
     '#jfp-text{box-sizing:border-box;outline:2px dashed #0a7d3b;background:rgba(10,125,59,.05);overflow:hidden;' +
       'white-space:pre-wrap;word-wrap:break-word;line-height:1.35;color:#000;padding:1mm;font-family:inherit;text-align:left;cursor:text}' +
     '#jfp-text:empty:before{content:attr(data-ph);color:#999}' +
+    '#jfp-head{font-weight:bold;text-decoration:underline;color:#000;font-family:inherit;margin:0 0 1.5mm 1mm;outline:none}' +
     '.jfp-h{position:absolute;background:#0a7d3b;color:#fff;font:14px/30px system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}' +
     '#jfp-move{left:-2px;top:-32px;height:30px;padding:0 10px;border-radius:6px 6px 0 0;cursor:move;white-space:nowrap}' +
     '#jfp-grip{right:-16px;bottom:-16px;width:30px;height:30px;border-radius:15px;text-align:center;cursor:nwse-resize}' +
@@ -209,7 +210,12 @@ function joyfixPrint() {
   try { text.contentEditable = 'plaintext-only'; } catch (e) { }
   if (text.contentEditable !== 'plaintext-only') text.contentEditable = 'true';
   text.innerText = (texts[tkey] && texts[tkey].t) || '';
+  /* หัวข้อเหมือนในใบที่เคยพิมพ์จาก Word (แก้คำได้ ระบบจำไว้) */
+  var head = el('div', 'jfp-head', '', load(KEY + 'Head', 'หมายเหตุการซ่อม:'));
+  head.contentEditable = text.contentEditable;
+  head.addEventListener('input', function () { save(KEY + 'Head', head.innerText.trim()); });
   box.appendChild(mover);
+  box.appendChild(head);
   box.appendChild(text);
   box.appendChild(grip);
   sheet.appendChild(box);
@@ -222,6 +228,8 @@ function joyfixPrint() {
     text.style.width = cfg.width + 'mm';
     text.style.height = cfg.height + 'mm';
     text.style.fontSize = cfg.size + 'pt';
+    head.style.fontSize = cfg.size + 'pt';
+    head.style.width = cfg.width + 'mm';
     sizeLbl.textContent = cfg.size + 'pt';
   }
   function btn(label, fn, cls) {
@@ -231,7 +239,7 @@ function joyfixPrint() {
     bar.appendChild(b);
     return b;
   }
-  bar.appendChild(el('b', '', '', '🖨️ พิมพ์ปิดงาน v6' + (jobNo ? ' #' + jobNo : '')));
+  bar.appendChild(el('b', '', '', '🖨️ พิมพ์ปิดงาน v7' + (jobNo ? ' #' + jobNo : '')));
   btn('⤓ ดึงจาก JoyFix', function () {
     if (text.innerText.trim() && !confirm('แทนที่ข้อความในกล่องด้วย "หมายเหตุการทำงาน" จาก JoyFix?')) return;
     fetchNote(true);
@@ -391,7 +399,8 @@ function joyfixPrint() {
   }
   function fill(r, force) {
     if (!r.v) { say('⚠️ "' + NOTE + '" ของงานนี้ว่าง พิมพ์เองในกล่องได้'); return; }
-    if (force || !text.innerText.trim()) { text.innerText = r.v; keep(); }
+    /* เรียงต่อกันเป็นย่อหน้าเดียว (ไม่ขึ้นบรรทัดใหม่ทีละข้อ) */
+    if (force || !text.innerText.trim()) { text.innerText = r.v.replace(/\s*\n\s*/g, ' '); keep(); }
     say('✅ ดึง "' + NOTE + '" จาก JoyFix แล้ว ตรวจ/แก้ในกล่องได้');
   }
   function fetchNote(force) {

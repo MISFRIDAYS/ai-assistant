@@ -74,8 +74,8 @@ test('JoyFix: กล่องอยู่ในเอกสารใน iframe �
 
   // ลากย้าย 10 มม. ลง, ขยายกว้าง -20 มม. สูง +10 มม.
   const c0 = await f.evaluate(() => JSON.parse(localStorage.joyfixPrintBox3 || 'null'));
-  const s0 = await f.$eval('#jfp-box', e => [parseFloat(e.style.top), parseFloat(e.firstElementChild.nextElementSibling.style.width),
-    parseFloat(e.firstElementChild.nextElementSibling.style.height)]);
+  const s0 = await f.$eval('#jfp-box', e => { const t = e.querySelector('#jfp-text');
+    return [parseFloat(e.style.top), parseFloat(t.style.width), parseFloat(t.style.height)]; });
   assert.strictEqual(c0, null);
   await dragBy(p, '#jfp-move', f, 0, 10 * MM);
   await dragBy(p, '#jfp-grip', f, -20 * MM, 10 * MM);
@@ -193,7 +193,7 @@ test('ดึง "หมายเหตุการทำงาน" อัตโ�
   await run(p);
   const f = frame(p);
   await f.waitForFunction(() => document.getElementById('jfp-text').innerText.trim() !== '', null, { timeout: 8000 });
-  assert.strictEqual(await f.evaluate(() => document.getElementById('jfp-text').innerText), '1. เปลี่ยน SSD 512GB\n2. ลง Windows 11 + Office');
+  assert.strictEqual(await f.evaluate(() => document.getElementById('jfp-text').innerText), '1. เปลี่ยน SSD 512GB 2. ลง Windows 11 + Office');
   assert.strictEqual(await p.evaluate(() => window.viewClicks), 1);
   assert.strictEqual(await p.locator('.x-window').count(), 0, 'ต้องปิดหน้าต่างรายละเอียดที่เปิดให้');
   assert.match(await f.textContent('#jfp-bar'), /ดึง "หมายเหตุการทำงาน" จาก JoyFix แล้ว/);
@@ -234,7 +234,7 @@ test('ไม่ได้เลือกแถวงาน: แถบบอกว
   const ctx = await browser.newContext();
   const { p } = await open(ctx, { '/repair': LIST_BTN.replace(' x-grid-row-selected', ''), '/preview': PREVIEW });
   await run(p);
-  assert.match(await frame(p).textContent('#jfp-bar'), /v6[\s\S]*ไม่รู้เลขที่งาน/);
+  assert.match(await frame(p).textContent('#jfp-bar'), /v7[\s\S]*ไม่รู้เลขที่งาน/);
   await ctx.close();
 });
 
@@ -258,7 +258,7 @@ test('หน้าแบบที่ผู้ใช้เจอ: รายกา
   assert.deepStrictEqual(alerts, []);
   const f = frame(p);
   assert.strictEqual(await f.locator('#jfp-box').count(), 1);
-  assert.match(await f.textContent('#jfp-bar'), /v6 #13503/);
+  assert.match(await f.textContent('#jfp-bar'), /v7 #13503/);
   await f.waitForFunction(() => document.getElementById('jfp-text').innerText.trim() !== '', null, { timeout: 8000 });
   await ctx.close();
 });
@@ -278,7 +278,7 @@ test('ไม่เจอเอกสาร: ข้อความบอกว่
   const ctx = await browser.newContext();
   const { p, alerts } = await open(ctx, { '/repair': '<p>หน้าว่าง ๆ</p>' });
   await run(p);
-  assert.match(alerts[0], /v6: ไม่เจอเอกสาร.*ชั้น0:/);
+  assert.match(alerts[0], /v7: ไม่เจอเอกสาร.*ชั้น0:/);
   await ctx.close();
 });
 
@@ -298,5 +298,19 @@ test('หน้าจริงของ JoyFix: แผง "รายละเอ
   assert.match(t, /^1\.อาการเข้า window ไม่ได้ 2\.ตรวจเช็คแล้วพบว่า[\s\S]*7\.โทรแจ้งลูกค้าเครื่องเสร็จ \(เครื่องอยู่หน้าร้าน\)$/);
   assert.doesNotMatch(t, /ออกบิล|ดกเก/);
   assert.strictEqual(await p.evaluate(() => window.viewClicks), 0, 'แผงรายละเอียดเปิดอยู่แล้ว ไม่ต้องกดดูข้อมูล');
+  await ctx.close();
+});
+
+test('รูปแบบเหมือนใบจาก Word: หัวข้อ "หมายเหตุการซ่อม:" ตัวหนาขีดเส้นใต้ และพิมพ์ออกในกระดาษ', async () => {
+  const ctx = await browser.newContext();
+  const { p } = await open(ctx, { '/repair': LIST_BTN, '/preview': PREVIEW });
+  await run(p);
+  const f = frame(p);
+  await f.waitForFunction(() => document.getElementById('jfp-text').innerText.trim() !== '', null, { timeout: 8000 });
+  assert.strictEqual(await f.textContent('#jfp-head'), 'หมายเหตุการซ่อม:');
+  const st = await f.$eval('#jfp-head', e => [getComputedStyle(e).fontWeight, getComputedStyle(e).textDecorationLine]);
+  assert.deepStrictEqual(st, ['700', 'underline']);
+  await p.emulateMedia({ media: 'print' });
+  assert.strictEqual(await f.isVisible('#jfp-head'), true);
   await ctx.close();
 });
