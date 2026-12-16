@@ -868,6 +868,11 @@ const LINE_CONFIG = {
   // คำที่ปุ่มเมนู "แจ้งซ่อม" ส่งมา
   requestKeywords: ['แจ้งซ่อม', 'แจ้งงาน', 'แจ้งงานซ่อม'],
 
+  // iPad / คอมพิวเตอร์ ไม่แสดงริชเมนู: ลูกค้าพิมพ์คำเหล่านี้ = ได้ปุ่มเมนูในแชทแทน
+  menuKeywords: ['0', '๐', 'เมนู', 'menu'],
+  shopPhone: '0815916749',   // ปุ่ม "โทรหาร้าน" (ว่าง = ไม่แสดงปุ่ม)
+  mapUrl: '',                // ปุ่ม "แผนที่ร้าน" ลิงก์ Google Maps (ว่าง = ไม่แสดงปุ่ม)
+
   // รูปแบบบริการให้ลูกค้าเลือกในฟอร์ม (อันแรก = ค่าเริ่มต้น / อันที่มีคำว่า "ไป" ระบบจะถามที่อยู่)
   services: ['นำเครื่องมาที่ร้าน', 'ให้ช่างไปที่บ้าน/หน้างาน', 'ให้ร้านไปรับเครื่อง'],
 
@@ -1341,6 +1346,9 @@ function lineEvent_(ev) {
   if (LINE_CONFIG.trackKeywords.some(k => plain === k.replace(/\s+/g, ''))) {
     return lineReply_(ev.replyToken, trackMessages_(userId));
   }
+  if (LINE_CONFIG.menuKeywords.some(k => plain.toLowerCase() === k)) {
+    return lineReply_(ev.replyToken, [menuFlex_()]);
+  }
   if (LINE_CONFIG.requestKeywords.some(k => plain === k.replace(/\s+/g, ''))) {
     return lineReply_(ev.replyToken, [inviteFlex_(userId, null,
       'กดปุ่มด้านล่างเพื่อกรอกรายละเอียดงานซ่อม ส่งแล้วได้ใบแจ้งซ่อมในแชทนี้ทันทีครับ')]);
@@ -1599,6 +1607,29 @@ function formUrl_(userId, prefill) {
     url += '&pf=' + key;
   }
   return url;
+}
+
+/** เมนูในแชท (แทนริชเมนูบน iPad / คอมพิวเตอร์) */
+function menuFlex_() {
+  const b = (label, action, color) => ({ type: 'button', style: color ? 'primary' : 'secondary', color: color, height: 'sm',
+    action: Object.assign({ label: label }, action) });
+  const buttons = [
+    b('🛠️ แจ้งซ่อม', { type: 'message', text: LINE_CONFIG.requestKeywords[0] }, '#06C755'),
+    b('🔎 ติดตามงาน', { type: 'message', text: LINE_CONFIG.trackKeywords[0] }, '#1A73E8'),
+    LINE_CONFIG.shopPhone ? b('📞 โทรหาร้าน', { type: 'uri', uri: 'tel:' + LINE_CONFIG.shopPhone }) : null,
+    LINE_CONFIG.mapUrl ? b('📍 แผนที่ร้าน', { type: 'uri', uri: LINE_CONFIG.mapUrl }) : null,
+  ].filter(Boolean);
+  buttons.forEach(x => { if (!x.color) delete x.color; });
+  return {
+    type: 'flex', altText: 'เมนู: แจ้งซ่อม / ติดตามงาน',
+    contents: {
+      type: 'bubble',
+      body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [
+        { type: 'text', text: (lineInfo_() || {}).displayName || 'เมนู', weight: 'bold', size: 'lg' },
+        { type: 'text', text: 'เลือกสิ่งที่ต้องการได้เลยครับ', size: 'sm', color: '#888888' },
+      ].concat(buttons) },
+    },
+  };
 }
 
 /** การ์ดชวนแจ้งซ่อม + ปุ่มเปิดฟอร์ม */

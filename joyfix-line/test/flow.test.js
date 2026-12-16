@@ -266,3 +266,11 @@ test('ใบงาน JoyFix จริง: อ่าน #เลขงาน + �
   assert.strictEqual(JSON.stringify(env.g('splitName_')('นาย สมชาย ใจดี')), '["สมชาย","ใจดี"]');
   assert.strictEqual(env.g('splitName_')('องค์การบริหารส่วนตำบลกระแสบน')[1], '');
 });
+
+test('พิมพ์ 0 / เมนู (iPad ไม่มีริชเมนู) → ได้ปุ่มเมนูในแชท', () => {
+  const env = setup();
+  const [m] = webhook(env, [msg('0')]);
+  const labels = m[0].contents.body.contents.filter(c => c.type === 'button').map(c => c.action.label);
+  assert.strictEqual(labels.join(','), '🛠️ แจ้งซ่อม,🔎 ติดตามงาน,📞 โทรหาร้าน');
+  assert.strictEqual(webhook(env, [msg('เมนู')]).length, 1);
+});
