@@ -1,0 +1,198 @@
+// ทดสอบทั้งเส้นทาง: ลูกค้าแจ้งซ่อมใน LINE → ใบแจ้งซ่อม → พนักงานรับงานใน JoyFix → ลูกค้าเห็นเลขที่งาน/สถานะ
+// รัน: node --test joyfix-line/test/
+const test = require('node:test');
+const assert = require('node:assert');
+const { makeEnv } = require('./gas-mock');
+
+const USER = 'U1234567890abcdef1234567890abcdef';
+
+function setup(lineReply) {
+  const env = makeEnv({ quiet: true, lineReply: lineReply || ((url) => {
+    if (url.endsWith('/v2/bot/info')) return { code: 200, body: { basicId: '@shop', displayName: 'ร้านทดสอบ' } };
+    if (url.endsWith('/quota')) return { code: 200, body: { type: 'limited', value: 300 } };
+    if (url.endsWith('/quota/consumption')) return { code: 200, body: { totalUsage: 10 } };
+    if (url.includes('/profile/')) return { code: 200, body: { displayName: 'คุณเอ' } };
+    return { code: 200, body: {} };
+  }) });
+  env.props.lineToken = 'tok';
+  env.g('lineInfo_')(true);
+  env.g('saveUsers_')({ staff1: { name: 'ยศกร' } });
+  return env;
+}
+
+function webhook(env, events) {
+  env.fetches.length = 0;
+  const key = env.g('lineKey_')();
+  env.g('doPost')({ parameter: { line: key }, postData: { contents: JSON.stringify({ events }) } });
+  return env.fetches.filter(f => f.url.endsWith('/reply')).map(f => f.body.messages);
+}
+
+const msg = (text) => ({ type: 'message', replyToken: 'r', source: { type: 'user', userId: USER }, message: { type: 'text', text } });
+
+function submitForm(env, fields) {
+  const tok = env.g('formToken_')(USER);
+  return env.g('doPost')({ parameter: Object.assign({ action: 'req_submit', u: tok, nonce: 'n1',
+    service: 'นำเครื่องมาที่ร้าน' }, fields) });
+}
+
+const DETAIL = (no, phone, status) => [
+  'เลขที่งาน\t' + no, 'ชื่อลูกค้า\tสมชาย ใจดี', 'มือถือ\t' + phone, 'ชนิดของงาน\tPrinter',
+  'สถานะการทำงาน\t' + status, 'หมายเหตุการทำงาน\t', 'ความต้องการลูกค้า\tกระดาษติด',
+].join('\n');
+
+test('เมนู แจ้งซ่อม ตอบปุ่มเปิดฟอร์มที่มีลายเซ็น', () => {
+  const env = setup();
+  const [m] = webhook(env, [msg('แจ้งซ่อม')]);
+  const uri = m[0].contents.footer.contents[0].action.uri;
+  assert.match(uri, /\?req=/);
+  assert.ok(uri.length < 1000);
+  const page = env.g('doGet')({ parameter: { req: decodeURIComponent(uri.split('req=')[1]) } });
+  assert.match(page.html, /ส่งแจ้งซ่อม/);
+  // ปลอมลายเซ็น = เปิดไม่ได้
+  const bad = env.g('doGet')({ parameter: { req: USER + '.xxxxxxxxxxxxxxxxxxxxxx' } });
+  assert.match(bad.html, /ลิงก์ไม่ถูกต้อง/);
+});
+
+test('ลูกค้าพิมพ์ชื่อ+เบอร์มาเอง → ได้ปุ่มฟอร์มที่กรอกเบอร์และอาการไว้ให้', () => {
+  const env = setup();
+  const [m] = webhook(env, [msg('สมชาย 081-234-5678 ปริ้นเตอร์กระดาษติด')]);
+  const uri = m[0].contents.footer.contents[0].action.uri;
+  const q = new URLSearchParams(uri.split('?')[1]);
+  const page = env.g('doGet')({ parameter: { req: q.get('req'), pf: q.get('pf') } });
+  assert.match(page.html, /value="0812345678"/);
+  assert.match(page.html, /สมชาย ปริ้นเตอร์กระดาษติด/);
+  // ข้อความทั่วไปไม่มีเบอร์ = ไม่ตอบ (ให้พนักงานคุยเอง)
+  assert.strictEqual(webhook(env, [msg('สวัสดีครับ')]).length, 0);
+});
+
+test('ทั้งเส้นทาง: แจ้งซ่อม → ใบแจ้งซ่อม → เตือนพนักงาน → รับงาน → ลูกค้าเห็นเลขที่งานและสถานะ', () => {
+  const env = setup();
+  env.props.alertEmail = 'shop@example.com';
+
+  // 1) ส่งฟอร์ม
+  const done = submitForm(env, { name: 'สมชาย ใจดี', phone: '081-234-5678', device: 'Epson L3110', symptom: 'กระดาษติด' });
+  assert.match(done.html, /เลขคำขอ <b>#R1<\/b>/);
+  assert.match(done.html, /line\.me\/R\/oaMessage\/%40shop/);
+  assert.strictEqual(env.mails.length, 1, 'ส่งอีเมลแจ้งพนักงาน');
+  assert.match(env.mails[0].body, /#R1[\s\S]*081-234-5678/);
+
+  // กดส่งซ้ำ (nonce เดิม) = ไม่สร้างคำขอใหม่
+  const again = submitForm(env, { name: 'สมชาย ใจดี', phone: '0812345678', device: 'Epson L3110', symptom: 'กระดาษติด' });
+  assert.match(again.html, /ไม่ได้สร้างซ้ำ/);
+  assert.strictEqual(env.g('allReqs_')().length, 1);
+
+  // 2) ลูกค้ากดส่ง "ใบแจ้งซ่อม #R1-รหัส" → ได้การ์ดใบแจ้งซ่อม (ตอบกลับ ฟรี)
+  const text = env.g('reqText_')(env.g('findReq_')('R1'));
+  const [card] = webhook(env, [msg(text)]);
+  assert.strictEqual(card[0].altText, 'ใบแจ้งซ่อม #R1 สถานะ: รอร้านรับงาน');
+  // รหัสผิด / LINE คนอื่น
+  assert.match(webhook(env, [msg('ใบแจ้งซ่อม #R1-AAAA')])[0][0].text, /ไม่พบ/);
+
+  // 3) ติดตามงาน ก่อนร้านรับ = เห็นใบแจ้งซ่อม
+  assert.match(webhook(env, [msg('ติดตามงาน')])[0][0].altText, /ใบแจ้งซ่อม #R1/);
+
+  // 4) JSONP ให้บุ๊กมาร์ก
+  const js = env.g('doGet')({ parameter: { pending: 'staff1', cb: 'jflcb1' } }).text;
+  const items = JSON.parse(js.replace(/^jflcb1\(|\);$/g, '')).items;
+  assert.strictEqual(items[0].id, 'R1');
+  assert.strictEqual(items[0].phone, '0812345678');
+  assert.match(env.g('doGet')({ parameter: { pending: 'nope', cb: 'x' } }).text, /"error"/);
+  assert.strictEqual(env.g('doGet')({ parameter: { pending: 'staff1', cb: 'alert(1)//' } }).text, '');
+
+  // 5) พนักงานบันทึกใน JoyFix แล้วกดบุ๊กมาร์กที่งาน: เบอร์ตรง → ผูกเอง + ส่งเลขที่งานหาลูกค้า
+  env.fetches.length = 0;
+  const staff = env.g('doPost')({ parameter: { token: 'staff1', text: DETAIL('13458', '081 234 5678', 'รอซ่อม'), req: 'R1' } });
+  assert.match(staff.html, /ผูกงาน #13458 กับใบแจ้งซ่อม LINE #R1/);
+  assert.match(staff.html, /ส่งเลขที่งานให้ลูกค้าทาง LINE แล้ว/);
+  const push = env.fetches.find(f => f.url.endsWith('/push'));
+  assert.strictEqual(push.body.to, USER);
+  assert.match(push.body.messages[0].text, /เลขที่งาน #13458/);
+  assert.strictEqual(env.g('findReq_')('R1').status, 'รับงานเข้าระบบแล้ว');
+
+  // 6) ติดตามงาน = เห็นใบงาน JoyFix (คำขอที่รับแล้วไม่แสดงซ้ำ)
+  const [t] = webhook(env, [msg('ติดตามงาน')]);
+  assert.strictEqual(t.length, 1);
+  assert.strictEqual(t[0].altText, 'ใบงาน #13458 สถานะ: รอซ่อม');
+
+  // 7) หน้ารายการงาน: อัปเดตสถานะหลายงานพร้อมกัน
+  const grid = JSON.stringify([{ h: ['เลขที่งาน', 'ลูกค้า', 'สถานะการทำงาน'],
+    r: [['13458', 'สมชาย', 'กำลังซ่อม'], ['99999', 'คนอื่น', 'รอซ่อม']] }]);
+  const sync = env.g('doPost')({ parameter: { token: 'staff1', text: 'รายการงาน', grid } });
+  assert.match(sync.html, /สถานะเปลี่ยน <b>1<\/b>/);
+  assert.strictEqual(webhook(env, [msg('ติดตามงาน')])[0][0].altText, 'ใบงาน #13458 สถานะ: กำลังซ่อม');
+  // เบอร์โทรเก็บเป็นข้อความ ไม่หาย 0 หน้า
+  assert.strictEqual(env.sheet('งาน').data[1][13], '0812345678');
+});
+
+test('เบอร์ไม่ตรง → ไม่ผูกเอง พนักงานกดผูกจากรายการได้', () => {
+  const env = setup();
+  submitForm(env, { name: 'เอ', phone: '0899999999', symptom: 'จอดับ' });
+  const page = env.g('doPost')({ parameter: { token: 'staff1', text: DETAIL('500', '0811111111', 'รอซ่อม') } });
+  assert.doesNotMatch(page.html, /ผูกงาน #500/);
+  assert.match(page.html, /ผูกกับงาน #500/);
+  const linked = env.g('doPost')({ parameter: { token: 'staff1', action: 'line_link', reqId: 'R1', jobNo: '500' } });
+  assert.match(linked.html, /ผูกงาน #500 กับใบแจ้งซ่อม LINE #R1/);
+  // บุ๊กมาร์กที่ถูกลบ = ทำไม่ได้
+  const bad = env.g('doPost')({ parameter: { token: 'xxx', action: 'line_link', reqId: 'R1', jobNo: '500' } });
+  assert.match(bad.html, /ใช้ไม่ได้แล้ว/);
+});
+
+test('ตรวจฟอร์ม + จำกัดคำขอค้างต่อคน', () => {
+  const env = setup();
+  assert.match(submitForm(env, { name: 'เอ', phone: '123', symptom: 'x' }).html, /เบอร์โทรไม่ถูกต้อง/);
+  assert.match(submitForm(env, { name: '', phone: '0812345678', symptom: 'x' }).html, /กรุณากรอกชื่อ/);
+  for (let i = 0; i < 3; i++) submitForm(env, { name: 'เอ', phone: '0812345678', symptom: 'งาน ' + i, nonce: 'n' + i });
+  assert.match(submitForm(env, { name: 'เอ', phone: '0812345678', symptom: 'งาน 4', nonce: 'n9' }).html, /รอร้านรับงานอยู่แล้ว 3/);
+});
+
+test('ตัวเตือน: เตือนเมื่อค้างเกิน 15 นาที ซ้ำทุก 60 นาที เฉพาะ 8:00–20:00', () => {
+  const env = setup();
+  env.props.alertEmail = 'shop@example.com';
+  submitForm(env, { name: 'เอ', phone: '0812345678', symptom: 'จอดับ' });
+  assert.strictEqual(env.mails.length, 1);
+  env.setNow(new Date('2026-12-16T10:10:00+07:00')); env.g('lineRemind')();
+  assert.strictEqual(env.mails.length, 1, 'ยังไม่ครบ 15 นาที');
+  env.setNow(new Date('2026-12-16T10:20:00+07:00')); env.g('lineRemind')();
+  assert.strictEqual(env.mails.length, 2);
+  assert.match(env.mails[1].subject, /ยังไม่มีคนรับงาน/);
+  env.setNow(new Date('2026-12-16T10:50:00+07:00')); env.g('lineRemind')();
+  assert.strictEqual(env.mails.length, 2, 'ยังไม่ครบ 60 นาทีจากครั้งก่อน');
+  env.setNow(new Date('2026-12-16T21:30:00+07:00')); env.g('lineRemind')();
+  assert.strictEqual(env.mails.length, 2, 'นอกเวลา');
+});
+
+test('พนักงานผูก LINE รับแจ้งเตือน + กันโควตา', () => {
+  let usage = 10;
+  const env = setup((url) => {
+    if (url.endsWith('/v2/bot/info')) return { code: 200, body: { basicId: '@shop', displayName: 'ร้าน' } };
+    if (url.endsWith('/quota')) return { code: 200, body: { type: 'limited', value: 300 } };
+    if (url.endsWith('/quota/consumption')) return { code: 200, body: { totalUsage: usage } };
+    return { code: 200, body: {} };
+  });
+  env.props.alertLine = '1';
+  const code = env.g('staffCode_')('staff1');
+  const staffMsg = { type: 'message', replyToken: 'r', source: { type: 'user', userId: 'Ustaff' }, message: { type: 'text', text: 'พนักงาน ' + code } };
+  assert.match(webhook(env, [staffMsg])[0][0].text, /ผูก LINE นี้กับพนักงาน ยศกร/);
+  env.fetches.length = 0;
+  submitForm(env, { name: 'เอ', phone: '0812345678', symptom: 'จอดับ' });
+  assert.ok(env.fetches.some(f => f.url.endsWith('/multicast') && f.body.to[0] === 'Ustaff'));
+  usage = 260; // เหลือ 40 < สำรอง 50
+  env.fetches.length = 0;
+  submitForm(env, { name: 'เอ', phone: '0812345678', symptom: 'อีกงาน', nonce: 'n2' });
+  assert.ok(!env.fetches.some(f => f.url.endsWith('/multicast')), 'โควตาใกล้หมด ไม่ส่งแจ้งพนักงาน');
+});
+
+test('เบอร์โทร / อายุเวลา', () => {
+  const env = setup();
+  assert.strictEqual(env.g('phoneDigits_')('+66 81-234-5678'), '0812345678');
+  assert.strictEqual(env.g('findPhone_')('โทร 02 123 4567 ครับ'), '021234567');
+  assert.strictEqual(env.g('findPhone_')('ราคา 1500 บาท'), '');
+  assert.strictEqual(env.g('ageMin_')('16/12/2026 9:30'), 30);
+});
+
+test('บุ๊กมาร์กรวมเป็นบรรทัดเดียวแล้วยังเป็นโค้ดที่ถูกต้อง', () => {
+  const env = setup();
+  const bm = env.g('bookmarkletFor_')('staff1');
+  assert.ok(bm.startsWith('javascript:'));
+  assert.doesNotThrow(() => new Function(bm.slice('javascript:'.length)));
+});
