@@ -1354,16 +1354,19 @@ function lineWebhook_(e) {
   try { body = JSON.parse(e.postData.contents || '{}'); } catch (err) { body = {}; }
   const log = { at: now_(), events: (body.events || []).map(ev => ev.type + (ev.message ? ':' + ev.message.type : '')), errors: [] };
   LAST_REPLY_ = null;
+  LAST_TEXT_ = '';
   (body.events || []).forEach(ev => {
     try { lineEvent_(ev); } catch (err) { console.error(err); log.errors.push(String(err && err.message || err)); }
   });
   log.reply = LAST_REPLY_;
+  if (!LAST_REPLY_ && LAST_TEXT_) log.text = LAST_TEXT_;
   // เก็บไว้แสดงในหน้าผู้ดูแล (ใช้หาสาเหตุเวลาระบบไม่ตอบ) ไม่เก็บข้อความของลูกค้า
   try { PropertiesService.getScriptProperties().setProperty('lastWebhook', JSON.stringify(log).slice(0, 2000)); } catch (e) {}
   return ContentService.createTextOutput('OK');
 }
 
 let LAST_REPLY_ = null;
+let LAST_TEXT_ = '';
 
 /** ส่วน "ข้อความจาก LINE ล่าสุด" ในหน้าผู้ดูแล */
 function webhookStatus_() {
@@ -1379,7 +1382,8 @@ function webhookStatus_() {
   const ok = r && r.code === 200 && !(l.errors || []).length;
   return '<p style="background:' + (ok ? '#e8f8ee' : '#fdecea') + ';padding:8px">📨 ข้อความจาก LINE ล่าสุด: <b>' + esc_(l.at) +
     '</b> (' + esc_((l.events || []).join(', ') || 'ไม่มีข้อความ') + ')<br>' +
-    (r ? 'ตอบกลับ: ' + (r.code === 200 ? '✅ สำเร็จ' : '❌ ' + esc_(r.code + ' ' + (r.message || ''))) : 'ระบบไม่ได้ตอบ (ข้อความที่ไม่ใช่คำสั่ง ให้พนักงานตอบเอง)') +
+    (r ? 'ตอบกลับ: ' + (r.code === 200 ? '✅ สำเร็จ' : '❌ ' + esc_(r.code + ' ' + (r.message || ''))) : 'ระบบไม่ได้ตอบ (ข้อความที่ไม่ใช่คำสั่ง ให้พนักงานตอบเอง)' +
+      (l.text ? '<br>ข้อความที่ได้รับ: <b>“' + esc_(l.text) + '”</b> ถ้านี่คือข้อความจากปุ่มเมนู ให้แก้ปุ่มในริชเมนูเป็นข้อความ <b>แจ้งซ่อม</b> หรือ <b>ติดตามงาน</b>' : '')) +
     ((l.errors || []).length ? '<br>❌ ผิดพลาด: ' + esc_(l.errors.join(' / ')) : '') + '</p>';
 }
 
@@ -1404,13 +1408,13 @@ function lineEvent_(ev) {
   if (s) return lineReply_(ev.replyToken, [textMsg_(registerStaff_(userId, s[1].toUpperCase()))]);
 
   const plain = text.replace(/\s+/g, '');
-  if (LINE_CONFIG.trackKeywords.some(k => plain === k.replace(/\s+/g, ''))) {
+  if (isCommand_(text, LINE_CONFIG.trackKeywords)) {
     return lineReply_(ev.replyToken, trackMessages_(userId));
   }
   if (LINE_CONFIG.menuKeywords.some(k => plain.toLowerCase() === k)) {
     return lineReply_(ev.replyToken, [menuFlex_()]);
   }
-  if (LINE_CONFIG.requestKeywords.some(k => plain === k.replace(/\s+/g, ''))) {
+  if (isCommand_(text, LINE_CONFIG.requestKeywords)) {
     return lineReply_(ev.replyToken, [inviteFlex_(userId, null,
       'กดปุ่มด้านล่างเพื่อกรอกรายละเอียดงานซ่อม ส่งแล้วได้ใบแจ้งซ่อมในแชทนี้ทันทีครับ')]);
   }
@@ -1420,7 +1424,19 @@ function lineEvent_(ev) {
     return lineReply_(ev.replyToken, [inviteFlex_(userId, { phone: phone, text: text },
       'ได้รับข้อมูลแล้วครับ 🙏 กดปุ่มด้านล่างเพื่อตรวจรายละเอียดแล้วกดส่ง ระบบจะเปิดงานซ่อมและส่งใบแจ้งซ่อมให้ทันทีครับ')]);
   }
-  // ข้อความอื่น: ไม่ตอบ ให้พนักงานคุยเองในแชท
+  // ข้อความอื่น: ไม่ตอบ ให้พนักงานคุยเองในแชท (เก็บต้นข้อความไว้ให้ผู้ดูแลดูว่าปุ่มเมนูส่งอะไรมา)
+  LAST_TEXT_ = text.slice(0, 40);
+}
+
+/**
+ * ข้อความเป็นคำสั่งไหม: ไม่สนช่องว่าง อีโมจิ เครื่องหมาย
+ * และรับข้อความสั้นที่มีคำสั่งอยู่ เช่น "🛠 แจ้งซ่อม", "แจ้งซ่อมครับ", "ติดตามงาน/สถานะ"
+ */
+function isCommand_(text, keywords) {
+  const norm = s => String(s).toLowerCase().replace(/[^\u0E00-\u0E7Fa-z0-9]/g, '');
+  const t = norm(text);
+  if (!t || t.length > 25) return false;
+  return keywords.some(k => t.indexOf(norm(k)) !== -1);
 }
 
 function claimJob_(userId, jobNo, code) {

@@ -311,3 +311,14 @@ test('หน้าผู้ดูแลบอกว่าได้รับข�
   webhook(env, [msg('แจ้งซ่อม')]);
   assert.match(env.g('doGet')({ parameter: { admin: key } }).html, /ตอบกลับ: ✅ สำเร็จ/);
 });
+
+test('ปุ่มเมนูที่ส่งข้อความมีอีโมจิ/คำต่อท้าย ก็ได้การ์ดแจ้งซ่อม และหน้าผู้ดูแลโชว์ข้อความที่ไม่รู้จัก', () => {
+  const env = setup();
+  const isCmd = env.g('isCommand_'), kw = env.g('LINE_CONFIG').requestKeywords;
+  for (const t of ['แจ้งซ่อม', '🛠️ แจ้งซ่อม', 'แจ้ง ซ่อม', 'แจ้งซ่อมครับ', 'แจ้งงานซ่อม']) assert.ok(isCmd(t, kw), t);
+  for (const t of ['สวัสดีครับ', 'อยากถามว่าเครื่องที่แจ้งซ่อมไว้เมื่อวานเสร็จหรือยังครับ']) assert.ok(!isCmd(t, kw), t);
+  assert.ok(isCmd('📋 ติดตามงาน', env.g('LINE_CONFIG').trackKeywords));
+  const key = env.g('adminKey_')();
+  webhook(env, [msg('ส่งซ่อม')]);
+  assert.match(env.g('doGet')({ parameter: { admin: key } }).html, /ข้อความที่ได้รับ: <b>“ส่งซ่อม”/);
+});
