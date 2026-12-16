@@ -274,3 +274,24 @@ test('พิมพ์ 0 / เมนู (iPad ไม่มีริชเมน�
   assert.strictEqual(labels.join(','), '🛠️ แจ้งซ่อม,🔎 ติดตามงาน,📞 โทรหาร้าน');
   assert.strictEqual(webhook(env, [msg('เมนู')]).length, 1);
 });
+
+test('เชื่อม LINE ด้วย Channel ID + ความลับแชนแนล (ไม่ต้องเข้า LINE Developers)', () => {
+  let issued = 0;
+  const env = makeEnv({ quiet: true, lineReply: (url, body) => {
+    if (url.endsWith('/oauth2/v3/token')) {
+      issued++;
+      return body.client_id === '1650000000' && body.client_secret === 'sec' ? { code: 200, body: { access_token: 'tmp' + issued, expires_in: 900 } } : { code: 400, body: {} };
+    }
+    if (url.endsWith('/v2/bot/info')) return { code: 200, body: { basicId: '@klaengcom', displayName: 'KlaengComputer' } };
+    return { code: 200, body: {} };
+  } });
+  const key = env.g('adminKey_')();
+  const bad = env.g('doPost')({ parameter: { admin: key, action: 'line_channel', channelId: '1650000000', channelSecret: 'wrong' } });
+  assert.match(bad.html, /เชื่อมไม่ได้/);
+  const ok = env.g('doPost')({ parameter: { admin: key, action: 'line_channel', channelId: '1650000000', channelSecret: 'sec' } });
+  assert.match(ok.html, /✅ เชื่อม LINE OA แล้ว/);
+  assert.match(ok.html, /KlaengComputer/);
+  const before = issued;
+  env.g('lineApi_')('get', '/v2/bot/info');
+  assert.strictEqual(issued, before, 'ใช้ token เดิมจาก cache ไม่ขอใหม่ทุกครั้ง');
+});

@@ -27,6 +27,13 @@
 7. [LINE Developers](https://developers.line.biz/console/) → Provider เดิม → channel ของร้าน → แท็บ **Messaging API** → ล่างสุด "Channel access token" → **Issue** → คัดลอก (ห้ามส่งให้ใคร)
 
 ### C. เชื่อมระบบ
+> **วิธีง่าย (ไม่ต้องเข้า LINE Developers):** LINE OA Manager → ⚙️ ตั้งค่า → Messaging API → กด "คัดลอก" **แชนแนล ID** และ **ความลับแชนแนล**
+> → หน้าผู้ดูแล ส่วน LINE OA → วางทั้ง 2 ช่อง → บันทึก → ✅ เชื่อมแล้ว
+> → คัดลอก Webhook URL จากหน้าผู้ดูแล → วางที่ช่อง **ลิงก์ Webhook** ในหน้า Messaging API เดิม → บันทึก
+> → ตั้งค่า → การตั้งค่าการตอบกลับ → เปิด **Webhook** ปิด **ข้อความตอบกลับอัตโนมัติ**
+>
+> หรือแบบเดิมด้านล่าง (ใช้ Channel access token จาก LINE Developers)
+
 8. หน้าผู้ดูแล → ส่วน **LINE OA** → วาง token → บันทึก → ต้องขึ้น ✅ เชื่อมแล้ว
 9. คัดลอก **Webhook URL** จากหน้าเดียวกัน → LINE Developers → แท็บ Messaging API → Webhook URL → วาง → Update → เปิด **Use webhook**
    (ปุ่ม Verify อาจขึ้น error 302 เพราะ Google ส่งต่อลิงก์ ใช้งานได้ปกติ)

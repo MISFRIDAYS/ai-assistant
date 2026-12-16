@@ -158,6 +158,13 @@ function adminAction_(p) {
   } else if (p.action === 'unlink_staff' && users[p.token]) {
     delete users[p.token].lineUserId;
     msg = 'ยกเลิกการผูก LINE ของ ' + users[p.token].name + ' แล้ว';
+  } else if (p.action === 'line_channel') {
+    const props = PropertiesService.getScriptProperties();
+    props.setProperty('lineChannelId', String(p.channelId || '').replace(/\D/g, ''));
+    props.setProperty('lineChannelSecret', String(p.channelSecret || '').trim());
+    props.deleteProperty('lineToken');
+    CacheService.getScriptCache().remove('lineStatelessToken');
+    msg = lineInfo_(true) ? '✅ เชื่อม LINE OA แล้ว' : '❌ เชื่อมไม่ได้ ตรวจ Channel ID และความลับแชนแนลอีกครั้ง (คัดลอกด้วยปุ่ม "คัดลอก")';
   } else if (p.action === 'line_token') {
     const t = String(p.lineToken || '').trim();
     PropertiesService.getScriptProperties().setProperty('lineToken', t);
@@ -213,7 +220,11 @@ function lineAdminSection_(form) {
   return '<h3>💬 LINE OA</h3>' +
     '<p>สถานะ: ' + (info ? '✅ เชื่อมแล้ว: <b>' + esc_(info.displayName) + '</b> (' + esc_(info.basicId) + ')' : '❌ ยังไม่ได้เชื่อม') + '</p>' +
     (quota ? '<p>ข้อความแจ้งงานเสร็จเดือนนี้: ใช้ไป ' + quota.used + ' / ' + quota.limit + ' (เกินนี้ระบบไม่ส่ง = ไม่เสียเงิน)</p>' : '') +
-    form('line_token', '<p>Channel access token (long-lived) <input name="lineToken" type="password" size="28"></p>', 'บันทึก token') +
+    form('line_channel', '<p><b>วิธีง่าย:</b> LINE OA Manager → ตั้งค่า → Messaging API → กด "คัดลอก" มาวาง</p>' +
+      '<p>แชนแนล ID <input name="channelId" size="14" inputmode="numeric"> ' +
+      'ความลับแชนแนล <input name="channelSecret" type="password" size="24"></p>', 'บันทึก') +
+    '<details><summary>หรือใช้ Channel access token (long-lived) จาก LINE Developers</summary>' +
+    form('line_token', '<p><input name="lineToken" type="password" size="28"></p>', 'บันทึก token') + '</details>' +
     '<p>Webhook URL (วางใน LINE Developers → Messaging API → Webhook URL):</p>' +
     '<input value="' + esc_(lineWebhookUrl_()) + '" readonly onclick="this.select()" size="40"> ' +
     '<button onclick="copy(this.previousElementSibling)">คัดลอก</button>' +
@@ -932,8 +943,30 @@ function reminderInstalled_() {
 // การตั้งค่า (เก็บใน Script Properties ไม่อยู่ในโค้ด)
 // ---------------------------------------------------------------------------
 
+/**
+ * token สำหรับเรียก LINE
+ *   1. Channel access token (long-lived) ที่วางเอง
+ *   2. ไม่มี: ขอ token ชั่วคราว (15 นาที) จาก Channel ID + ความลับแชนแนล
+ *      (ดูได้ใน LINE OA Manager → ตั้งค่า → Messaging API ไม่ต้องเข้า LINE Developers)
+ */
 function lineToken_() {
-  return PropertiesService.getScriptProperties().getProperty('lineToken') || '';
+  const props = PropertiesService.getScriptProperties();
+  const longLived = props.getProperty('lineToken');
+  if (longLived) return longLived;
+  const id = props.getProperty('lineChannelId'), secret = props.getProperty('lineChannelSecret');
+  if (!id || !secret) return '';
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('lineStatelessToken');
+  if (cached) return cached;
+  const res = UrlFetchApp.fetch('https://api.line.me/oauth2/v3/token', {
+    method: 'post', muteHttpExceptions: true,
+    payload: { grant_type: 'client_credentials', client_id: id, client_secret: secret },
+  });
+  let json = {};
+  try { json = JSON.parse(res.getContentText() || '{}'); } catch (e) { json = {}; }
+  if (res.getResponseCode() !== 200 || !json.access_token) return '';
+  cache.put('lineStatelessToken', json.access_token, 780); // ใช้ได้ 15 นาที เก็บไว้ 13 นาที
+  return json.access_token;
 }
 
 /** รหัสลับในลิงก์ webhook (Apps Script อ่าน header ลายเซ็นของ LINE ไม่ได้ จึงใช้รหัสในลิงก์แทน) */
@@ -969,9 +1002,11 @@ function lineInfo_(refresh) {
 }
 
 function lineApi_(method, path, body) {
+  const token = lineToken_();
+  if (!token) return { code: 401, json: { message: 'ยังไม่ได้เชื่อม LINE' } };
   const opt = {
     method: method,
-    headers: { Authorization: 'Bearer ' + lineToken_() },
+    headers: { Authorization: 'Bearer ' + token },
     muteHttpExceptions: true,
   };
   if (body) {

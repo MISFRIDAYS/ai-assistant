@@ -63,7 +63,7 @@ function makeEnv(opts = {}) {
     PropertiesService: { getScriptProperties: () => ({
       getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); },
       deleteProperty: k => { delete props[k]; } }) },
-    CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
+    CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     SpreadsheetApp: {
       create: () => { sheets.first = makeSheet('Sheet1'); return ss; },
@@ -82,7 +82,7 @@ function makeEnv(opts = {}) {
       newTrigger: h => ({ timeBased: () => ({ everyMinutes: () => ({ create: () => triggers.push(h) }) }) }),
     },
     UrlFetchApp: { fetch: (url, o) => {
-      const body = o.payload ? JSON.parse(o.payload) : null;
+      const body = o.payload ? (typeof o.payload === 'string' ? JSON.parse(o.payload) : o.payload) : null;
       fetches.push({ url, method: o.method, body });
       const r = lineReplies(url, body);
       return { getResponseCode: () => r.code, getContentText: () => JSON.stringify(r.body) };
