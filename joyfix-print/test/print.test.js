@@ -48,14 +48,15 @@ test('กล่องรายละเอียดซ้อนบนใบง�
   assert.strictEqual(await p.locator('#jfp-text b').count(), 0);
 
   // ลากย้ายกล่อง 10 มม. ลง
+  const top0 = await p.evaluate(() => parseFloat(document.getElementById('jfp-box').style.top));
   const h = await p.locator('#jfp-handle').boundingBox();
   await p.mouse.move(h.x + 50, h.y + 10);
   await p.mouse.down();
   await p.mouse.move(h.x + 50, h.y + 10 + 37.8, { steps: 5 });
   await p.mouse.up();
   await p.click('#jfp-bar button:has-text("A+")');
-  const cfg = await p.evaluate(() => JSON.parse(localStorage.joyfixPrintBox));
-  assert.strictEqual(cfg.top, 120);
+  const cfg = await p.evaluate(() => JSON.parse(localStorage.joyfixPrintBox2));
+  assert.strictEqual(cfg.top, top0 + 10);
   assert.strictEqual(cfg.size, 13);
 
   // หน้าพิมพ์: ไม่มีแถบ/ด้ามจับ ไม่มีกรอบ แต่มีข้อความ
@@ -80,7 +81,7 @@ test('กล่องรายละเอียดซ้อนบนใบง�
   await run(p);
   assert.strictEqual(await p.locator('#jfp-box').count(), 1);
   assert.match(await p.evaluate(() => document.getElementById('jfp-text').innerText), /ล้างหัวพิมพ์/);
-  assert.strictEqual(await p.$eval('#jfp-box', e => e.style.top), '120mm');
+  assert.strictEqual(await p.$eval('#jfp-box', e => e.style.top), (top0 + 10) + 'mm');
   await ctx.close();
 });
 
@@ -89,12 +90,65 @@ test('ลากมุมขวาล่างปรับขนาดแล้�
   const p = await sheet(ctx);
   await run(p);
   const b = await p.locator('#jfp-text').boundingBox();
+  const [w0, h0] = await p.$eval('#jfp-text', e => [parseFloat(e.style.width), parseFloat(e.style.height)]);
   await p.mouse.move(b.x + b.width - 3, b.y + b.height - 3);
   await p.mouse.down();
   await p.mouse.move(b.x + b.width - 3 - 75.6, b.y + b.height - 3 + 37.8, { steps: 5 });
   await p.mouse.up();
   await p.waitForTimeout(500);
-  const cfg = await p.evaluate(() => JSON.parse(localStorage.joyfixPrintBox));
-  assert.deepStrictEqual([cfg.width, cfg.height], [160, 70]);
+  const cfg = await p.evaluate(() => JSON.parse(localStorage.joyfixPrintBox2));
+  assert.ok(Math.abs(cfg.width - (w0 - 20)) <= 1 && Math.abs(cfg.height - (h0 + 10)) <= 1, JSON.stringify([w0, h0, cfg]));
+  await ctx.close();
+});
+
+async function page(ctx, url, body) {
+  const p = await ctx.newPage();
+  const alerts = [];
+  p.on('dialog', d => { alerts.push(d.message()); d.dismiss(); });
+  await p.route(/^http:\/\/(joyfix|other)\.test\//, r => r.fulfill({ contentType: 'text/html; charset=utf-8',
+    body: r.request().url().includes('other.test') ? SHEET : body }));
+  await p.goto(url);
+  return { p, alerts };
+}
+
+test('หน้าพิมพ์ที่ซ่อนทุกอย่างนอกใบงานตอนพิมพ์: กล่องอยู่ในใบงานและยังพิมพ์ออก', async () => {
+  const ctx = await browser.newContext();
+  const body = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    @media print { body * { visibility: hidden } .print, .print * { visibility: visible } .print { position: absolute; top: 0 } }
+    </style></head><body><nav>เมนู JoyFix</nav><div style="height:300px">รายการงาน</div>
+    <div class="print" style="width:200mm;height:250mm">หมายเลขงาน XX #13504<p>ลูกค้า</p></div></body></html>`;
+  const { p } = await page(ctx, 'http://joyfix.test/a', body);
+  await run(p);
+  assert.strictEqual(await p.$eval('#jfp-box', e => e.parentElement.className), 'print');
+  await p.keyboard.type('เปลี่ยนแบต');
+  await p.emulateMedia({ media: 'print' });
+  assert.strictEqual(await p.$eval('#jfp-text', e => getComputedStyle(e).visibility), 'visible');
+  assert.strictEqual(await p.isVisible('#jfp-bar'), false);
+  await ctx.close();
+});
+
+test('หน้า PDF: แจ้งว่าใช้กับ PDF ไม่ได้', async () => {
+  const ctx = await browser.newContext();
+  const { p, alerts } = await page(ctx, 'http://joyfix.test/b', '<embed type="application/pdf" src="x.pdf">');
+  await run(p);
+  assert.match(alerts[0], /PDF/);
+  await ctx.close();
+});
+
+test('ใบงานอยู่ในกรอบเว็บอื่น: เสนอเปิดกรอบนั้นในแท็บนี้', async () => {
+  const ctx = await browser.newContext();
+  const { p, alerts } = await page(ctx, 'http://joyfix.test/c', '<p>หน้าพิมพ์</p><iframe src="http://other.test/sheet"></iframe>');
+  await p.waitForTimeout(300);
+  await run(p);
+  assert.match(alerts[0], /กรอบ/);
+  await ctx.close();
+});
+
+test('เกิดข้อผิดพลาด: แจ้งข้อความแทนการเงียบ', async () => {
+  const ctx = await browser.newContext();
+  const { p, alerts } = await page(ctx, 'http://joyfix.test/d', SHEET);
+  await p.evaluate(() => { document.createTreeWalker = () => { throw new Error('boom'); }; });
+  await run(p);
+  assert.match(alerts[0], /ผิดพลาด[\s\S]*boom/);
   await ctx.close();
 });
