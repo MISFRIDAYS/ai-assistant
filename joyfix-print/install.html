@@ -67,44 +67,73 @@ function joyfixPrint() {
 
   /* JoyFix: หน้า "ตัวอย่างก่อนพิมพ์" เป็นหน้าต่างซ้อนบนหน้ารายการงาน ใบงานอยู่ใน iframe
      เลือก iframe ที่มองเห็นและใหญ่ที่สุด (ค้นซ้อนหลายชั้น) ไม่มี = ใช้หน้านี้ */
-  function frames(w, out) {
+  /* JoyFix ซ้อนหน้าไว้หลายชั้น (หน้ารายการงาน / หน้าต่าง "ตัวอย่างก่อนพิมพ์" / iframe ของเอกสาร)
+     ค้นทุกชั้น ชั้นในสุดก่อน แล้วเลือกชั้นที่มีตัวเอกสารจริง (มีคำอย่าง "ราคาสุทธิ" "ชื่อลูกค้า") */
+  var docs = [], blocked = [];
+  (function walk(w, depth) {
+    docs.push({ w: w, d: w.document, depth: depth });
     for (var i = 0; i < w.frames.length; i++) {
       try {
-        var f = w.frames[i], d = f.document, el = f.frameElement;
-        if (!d || !d.body || !el) continue;
-        var r = el.getBoundingClientRect();
-        if (r.width > 200 && r.height > 200 && (d.body.innerText || '').length > 50) out.push({ w: f, a: r.width * r.height });
-        frames(f, out);
-      } catch (e) { }
+        var f = w.frames[i];
+        if (f.document && f.document.body) walk(f, depth + 1);
+        else blocked.push(f.frameElement ? f.frameElement.src : '?');
+      } catch (e) {
+        var fe = [].filter.call(w.document.querySelectorAll('iframe,frame'), function (x) { return x.contentWindow === w.frames[i]; })[0];
+        blocked.push(fe ? fe.src : '?');
+      }
     }
-    return out;
-  }
-  var fs = frames(window, []).sort(function (a, b) { return b.a - a.a; });
-  var win = fs.length ? fs[0].w : window, doc = win.document;
-  if (!doc.body) { alert('พิมพ์ปิดงาน: เปิดหน้าตัวอย่างก่อนพิมพ์ของ JoyFix ก่อน'); return; }
+  })(window, 0);
+  docs.sort(function (a, b) { return b.depth - a.depth; });
 
-  var old = doc.getElementById('jfp-box');
-  if (old) { doc.getElementById('jfp-bar').style.display = ''; doc.getElementById('jfp-text').focus(); return; }
+  for (var di = 0; di < docs.length; di++) {
+    var ob = docs[di].d.getElementById('jfp-box');
+    if (ob) { docs[di].d.getElementById('jfp-bar').style.display = ''; docs[di].d.getElementById('jfp-text').focus(); return; }
+  }
 
   /* หาตัวเอกสาร: ข้อความที่มีแต่ในเอกสาร แล้วไล่ขึ้นไปจนเจอกรอบขนาดกระดาษ
      วางกล่องไว้ในกรอบนั้น ตำแหน่งจึงตรงกันทั้งบนจอและบนกระดาษ แม้เอกสารถูกจัดกึ่งกลาง */
   var MARKS = [/ราคาสุทธิ|Sub Total|\(ลูกค้า\)|\(เจ้าหน้าที่\)|ชื่อลูกค้า|รวมเงินทั้งสิ้น/, /ใบส่งของ|ใบปิดงาน|ใบรับ|ใบเสร็จ|ใบงาน/];
-  function findSheet() {
-    for (var i = 0; i < MARKS.length; i++) {
-      var w = doc.createTreeWalker(doc.body, 4), n;
-      while ((n = w.nextNode())) {
-        var e = n.parentElement;
-        if (!MARKS[i].test(n.nodeValue) || !e || !e.getClientRects().length) continue;
-        if (e.closest && e.closest('input,select,textarea,button,a,[role=button]')) continue;
-        while (e && e !== doc.body && (e.offsetHeight < 400 || e.offsetWidth < 400)) e = e.parentElement;
-        return e || doc.body;
-      }
+  function findSheet(d, re) {
+    if (!d.body) return null;
+    var w = d.createTreeWalker(d.body, 4), n;
+    while ((n = w.nextNode())) {
+      var e = n.parentElement;
+      if (!re.test(n.nodeValue) || !e || !e.getClientRects().length) continue;
+      if (e.closest && e.closest('input,select,textarea,button,a,[role=button],option')) continue;
+      while (e && e !== d.body && (e.offsetHeight < 400 || e.offsetWidth < 400)) e = e.parentElement;
+      return e || d.body;
     }
     return null;
   }
-  var sheet = findSheet();
+  /* สำรอง: คำถูกแบ่งหลายแท็ก = หากล่องเล็กสุดขนาดกระดาษที่ข้อความรวมมีคำนั้น */
+  function findBlock(d, re) {
+    if (!d.body) return null;
+    var best = null, ba = Infinity;
+    [].forEach.call(d.body.querySelectorAll('div,table,section,article,form,center'), function (e) {
+      if (e.offsetHeight < 400 || e.offsetWidth < 400) return;
+      var a = e.offsetHeight * e.offsetWidth;
+      if (a < ba && re.test(e.innerText || '')) { best = e; ba = a; }
+    });
+    return best;
+  }
+  var win = null, doc = null, sheet = null;
+  for (var mi = 0; mi < MARKS.length && !sheet; mi++) {
+    for (var dj = 0; dj < docs.length && !sheet; dj++) {
+      sheet = findSheet(docs[dj].d, MARKS[mi]) || findBlock(docs[dj].d, MARKS[mi]);
+      if (sheet) { win = docs[dj].w; doc = docs[dj].d; }
+    }
+  }
   if (!sheet) {
-    alert('พิมพ์ปิดงาน: ไม่เจอเอกสารในหน้านี้\nใน JoyFix เลือกงาน → กด "พิมพ์เอกสาร" ให้ขึ้นหน้าตัวอย่างก่อนพิมพ์ แล้วกดบุ๊กมาร์กนี้');
+    var msg = 'พิมพ์ปิดงาน v5: ไม่เจอเอกสารในหน้านี้ (' + docs.map(function (x) {
+      var t = (x.d.body && x.d.body.innerText) || '';
+      return 'ชั้น' + x.depth + ':' + t.length + (/ราคาสุทธิ/.test(t) ? '✓' : '') + (/ราคา/.test(t) ? 'r' : '');
+    }).join(' ');
+    if (blocked.length) {
+      msg += ', เข้าไม่ถึง ' + blocked.length + ' กรอบ)\nเอกสารอยู่ในกรอบที่บุ๊กมาร์กเข้าไม่ถึง\nกด OK = เปิดเอกสารในแท็บใหม่ แล้วกดบุ๊กมาร์กที่แท็บนั้น';
+      if (confirm(msg)) window.open(blocked[0], '_blank');
+      return;
+    }
+    alert(msg + ')\nใน JoyFix เลือกงาน → กด "พิมพ์เอกสาร" ให้ขึ้นหน้าตัวอย่างก่อนพิมพ์ แล้วกดบุ๊กมาร์กนี้\nถ้ายังขึ้นข้อความนี้ ถ่ายรูปส่งให้ผู้ดูแล');
     return;
   }
   if (sheet !== doc.body && win.getComputedStyle(sheet).position === 'static') sheet.style.position = 'relative';
@@ -131,12 +160,15 @@ function joyfixPrint() {
   }
   var jobNo = jobFrom(sheet.innerText);
   /* แถวที่เลือกในรายการงาน: แถวที่มี class/aria ว่าเลือกอยู่ และขึ้นต้นด้วยเลขที่งาน */
-  var row = null;
-  [].some.call(document.querySelectorAll('[aria-selected="true"],[class*="selected"],[class*="Selected"],tr.active'), function (e) {
-    if (!(e.offsetParent || e.getClientRects().length)) return false;
+  var row = null, rowDoc = document;
+  docs.some(function (x) {
+    return [].some.call(x.d.querySelectorAll('[aria-selected="true"],[class*="selected"],[class*="Selected"],tr.active'), function (e) {
+    if (!(e.offsetParent || e.getClientRects().length) || sheet.contains(e)) return false;
     if (!/^\s*\d{3,7}(?!\d)/.test(e.innerText || '')) return false;
     row = e;
+    rowDoc = x.d;
     return true;
+  });
   });
   if (!jobNo && row) jobNo = row.innerText.match(/^\s*(\d{3,7})/)[1];
   var tkey = jobNo || '_last';
@@ -199,7 +231,7 @@ function joyfixPrint() {
     bar.appendChild(b);
     return b;
   }
-  bar.appendChild(el('b', '', '', '🖨️ พิมพ์ปิดงาน v4' + (jobNo ? ' #' + jobNo : '')));
+  bar.appendChild(el('b', '', '', '🖨️ พิมพ์ปิดงาน v5' + (jobNo ? ' #' + jobNo : '')));
   btn('⤓ ดึงจาก JoyFix', function () {
     if (text.innerText.trim() && !confirm('แทนที่ข้อความในกล่องด้วย "หมายเหตุการทำงาน" จาก JoyFix?')) return;
     fetchNote(true);
@@ -326,7 +358,7 @@ function joyfixPrint() {
       for (var j = 0; j < labs.length; j++) {
         var v = noteValue(labs[j]);
         if (v === null) continue;
-        var root = labs[j].closest('.x-window') || (d !== document ? d.body : null);
+        var root = labs[j].closest('.x-window') || (d !== rowDoc ? d.body : null);
         if (!root) {
           root = labs[j];
           while (root.parentElement && root.parentElement !== d.body && !(row && root.parentElement.contains(row))) root = root.parentElement;
@@ -351,7 +383,7 @@ function joyfixPrint() {
   function fetchNote(force) {
     var r = readNote();
     if (r) { fill(r, force); return; }
-    var b0 = [].filter.call(document.querySelectorAll('button,a,span,em,td,div'), function (e) {
+    var b0 = [].filter.call(rowDoc.querySelectorAll('button,a,span,em,td,div'), function (e) {
       return own(e) === 'ดูข้อมูล' && vis(e) && ![].some.call(e.children, function (c) { return own(c) === 'ดูข้อมูล'; });
     })[0];
     if (b0) b0 = b0.closest('button,a,.x-btn,[role=button]') || b0;

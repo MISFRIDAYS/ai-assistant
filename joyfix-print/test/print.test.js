@@ -234,7 +234,7 @@ test('ไม่ได้เลือกแถวงาน: แถบบอกว
   const ctx = await browser.newContext();
   const { p } = await open(ctx, { '/repair': LIST_BTN.replace(' x-grid-row-selected', ''), '/preview': PREVIEW });
   await run(p);
-  assert.match(await frame(p).textContent('#jfp-bar'), /v4[\s\S]*ไม่รู้เลขที่งาน/);
+  assert.match(await frame(p).textContent('#jfp-bar'), /v5[\s\S]*ไม่รู้เลขที่งาน/);
   await ctx.close();
 });
 
@@ -246,5 +246,38 @@ test('แถวที่เลือกบอกด้วย aria-selected (ExtJ
   const f = frame(p);
   await f.waitForFunction(() => document.getElementById('jfp-text').innerText.trim() !== '', null, { timeout: 8000 });
   assert.match(await f.textContent('#jfp-bar'), /#13503/);
+  await ctx.close();
+});
+
+test('หน้าแบบที่ผู้ใช้เจอ: รายการงานอยู่ใน iframe ใหญ่ เอกสารอยู่ใน iframe เล็กข้างใน → ยังหาเอกสารเจอ', async () => {
+  const ctx = await browser.newContext();
+  const shell = `<!DOCTYPE html><html><body style="margin:0"><iframe src="/repair" style="width:100%;height:780px;border:0"></iframe></body></html>`;
+  const { p, alerts } = await open(ctx, { '/': shell, '/repair': LIST_BTN, '/preview': PREVIEW }, '/');
+  await p.waitForTimeout(500);
+  await run(p);
+  assert.deepStrictEqual(alerts, []);
+  const f = frame(p);
+  assert.strictEqual(await f.locator('#jfp-box').count(), 1);
+  assert.match(await f.textContent('#jfp-bar'), /v5 #13503/);
+  await f.waitForFunction(() => document.getElementById('jfp-text').innerText.trim() !== '', null, { timeout: 8000 });
+  await ctx.close();
+});
+
+test('คำในเอกสารถูกแบ่งหลายแท็ก (<b>ราคา</b>สุทธิ): ยังหาเอกสารเจอ', async () => {
+  const ctx = await browser.newContext();
+  const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><div style="width:190mm;height:250mm;margin:auto">
+    <p><b>ราคา</b>สุทธิ/<i>Total</i> 990.00</p></div></body></html>`;
+  const { p, alerts } = await open(ctx, { '/repair': LIST.replace('/preview', '/doc'), '/doc': doc });
+  await run(p);
+  assert.deepStrictEqual(alerts, []);
+  assert.strictEqual(await p.frames().find(x => x.url().endsWith('/doc')).locator('#jfp-box').count(), 1);
+  await ctx.close();
+});
+
+test('ไม่เจอเอกสาร: ข้อความบอกว่าค้นกี่ชั้น แต่ละชั้นมีอะไร', async () => {
+  const ctx = await browser.newContext();
+  const { p, alerts } = await open(ctx, { '/repair': '<p>หน้าว่าง ๆ</p>' });
+  await run(p);
+  assert.match(alerts[0], /v5: ไม่เจอเอกสาร.*ชั้น0:/);
   await ctx.close();
 });
