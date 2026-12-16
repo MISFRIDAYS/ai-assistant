@@ -169,3 +169,63 @@ test('เกิดข้อผิดพลาด: แจ้งข้อควา
   assert.match(alerts[0], /ผิดพลาด[\s\S]*boom/);
   await ctx.close();
 });
+
+// หน้ารายการงานที่มีปุ่ม "ดูข้อมูล": กดแล้วเปิดหน้าต่างรายละเอียด (ExtJS) ช้า ๆ
+const DETAIL_WIN = `<div class="x-window" style="position:fixed;left:50px;top:50px;width:700px;height:500px;background:#fff;z-index:9">
+  <div class="x-header">รายละเอียดงาน <span class="x-tool"><img class="x-tool-img x-tool-close" style="width:16px;height:16px"></span></div>
+  <table><tr><td>หมายเลขงาน</td><td>ITMBCH442 #13503</td></tr>
+  <tr><td>ความต้องการลูกค้า</td><td>เครื่องช้า</td></tr>
+  <tr><td>หมายเหตุการทำงาน</td><td><div>1. เปลี่ยน SSD 512GB</div><div>2. ลง Windows 11 + Office</div></td></tr>
+  <tr><td>ผู้ซ่อม</td><td>ยศกร</td></tr></table></div>`;
+const LIST_BTN = LIST.replace('<button>พิมพ์เอกสาร</button>',
+  `<a class="x-btn" id="view"><span>ดูข้อมูล</span></a><button>พิมพ์เอกสาร</button>
+  <script>
+    window.viewClicks = 0;
+    document.getElementById('view').addEventListener('click', () => { window.viewClicks++; setTimeout(() => {
+      document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(DETAIL_WIN)});
+      document.querySelector('.x-tool-close').addEventListener('click', e => e.target.closest('.x-window').remove());
+    }, 400); });
+  </script>`);
+
+test('ดึง "หมายเหตุการทำงาน" อัตโนมัติ: กดดูข้อมูลให้ อ่าน แล้วปิดหน้าต่างรายละเอียด', async () => {
+  const ctx = await browser.newContext();
+  const { p } = await open(ctx, { '/repair': LIST_BTN, '/preview': PREVIEW });
+  await run(p);
+  const f = frame(p);
+  await f.waitForFunction(() => document.getElementById('jfp-text').innerText.trim() !== '', null, { timeout: 8000 });
+  assert.strictEqual(await f.evaluate(() => document.getElementById('jfp-text').innerText), '1. เปลี่ยน SSD 512GB\n2. ลง Windows 11 + Office');
+  assert.strictEqual(await p.evaluate(() => window.viewClicks), 1);
+  assert.strictEqual(await p.locator('.x-window').count(), 0, 'ต้องปิดหน้าต่างรายละเอียดที่เปิดให้');
+  assert.match(await f.textContent('#jfp-bar'), /ดึง "หมายเหตุการทำงาน" จาก JoyFix แล้ว/);
+
+  // เปิดครั้งต่อไป มีข้อความที่จำไว้แล้ว = ไม่กดดูข้อมูลซ้ำ
+  await p.reload();
+  await p.waitForLoadState('load');
+  await run(p);
+  await p.waitForTimeout(1500);
+  assert.strictEqual(await p.evaluate(() => window.viewClicks), 0);
+  assert.match(await frame(p).evaluate(() => document.getElementById('jfp-text').innerText), /SSD/);
+  await ctx.close();
+});
+
+test('หน้ารายละเอียดเปิดอยู่แล้ว (ป้ายกับค่าแยกกัน): อ่านเลยไม่กดอะไร', async () => {
+  const ctx = await browser.newContext();
+  const opened = LIST.replace('</body>', `<div class="x-window" style="position:fixed;left:0;top:0;width:600px;height:300px;z-index:9">
+    <div>หมายเลขงาน: 13503</div><div class="x-form-item"><label>หมายเหตุการทำงาน:</label>
+    <div class="x-form-display-field">ทำความสะอาดพัดลม</div></div><div>ผู้ซ่อม: ยศกร</div></div></body>`);
+  const { p } = await open(ctx, { '/repair': opened, '/preview': PREVIEW });
+  await run(p);
+  const f = frame(p);
+  assert.strictEqual(await f.evaluate(() => document.getElementById('jfp-text').innerText), 'ทำความสะอาดพัดลม');
+  await ctx.close();
+});
+
+test('หน้ารายละเอียดของงานอื่นเปิดอยู่: ไม่เอามาใส่ผิดงาน', async () => {
+  const ctx = await browser.newContext();
+  const other = LIST.replace('</body>', DETAIL_WIN.replace('#13503', '#13499') + '</body>');
+  const { p } = await open(ctx, { '/repair': other, '/preview': PREVIEW });
+  await run(p);
+  await p.waitForTimeout(300);
+  assert.strictEqual(await frame(p).evaluate(() => document.getElementById('jfp-text').innerText), '');
+  await ctx.close();
+});

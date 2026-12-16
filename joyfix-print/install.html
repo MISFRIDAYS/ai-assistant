@@ -42,7 +42,8 @@
     <ul><li><b>แท็บเล็ต/มือถือ</b>: แตะแถบที่อยู่ด้านบน → พิมพ์ <b>พิมพ์ปิดงาน</b> → แตะรายการที่มีรูป ⭐
       (กดจากเมนูบุ๊กมาร์กของ Chrome บน Android จะไม่ทำงาน ต้องเรียกจากแถบที่อยู่เท่านั้น)</li>
       <li><b>คอมพิวเตอร์</b>: กดบุ๊กมาร์ก <b>พิมพ์ปิดงาน</b> บนแถบ</li></ul></li>
-  <li>จะมีกล่องเส้นประสีเขียวขึ้นบนเอกสาร → พิมพ์หรือวางรายละเอียดการซ่อม</li>
+  <li>จะมีกล่องเส้นประสีเขียวขึ้นบนเอกสาร ระบบดึง <b>หมายเหตุการทำงาน</b> ของงานที่เลือกมาใส่ให้เอง
+    (กด "ดูข้อมูล" ให้ แล้วปิดหน้าต่างรายละเอียดให้) ตรวจ/แก้ในกล่องได้ ดึงใหม่กด <b>⤓ ดึงจาก JoyFix</b></li>
   <li><b>ครั้งแรกครั้งเดียว:</b> ลากแถบเขียว <b>✥ ลากย้าย</b> ไปไว้ตรงที่เคยพิมพ์รายละเอียด
     ลากวงกลม <b>⤡</b> มุมขวาล่างเพื่อขยาย/ย่อกล่อง กด A− / A+ ปรับตัวอักษร ระบบจำไว้ใช้ครั้งต่อไป</li>
   <li>กด <b>🖨️ พิมพ์</b> ในแถบเขียวมุมขวาบน → ได้เอกสารพร้อมรายละเอียดในแผ่นเดียว (กรอบและปุ่มไม่ออกในกระดาษ)</li>
@@ -129,8 +130,9 @@ function joyfixPrint() {
     return m ? m[1] : '';
   }
   var jobNo = jobFrom(sheet.innerText);
+  var row = document.querySelector('.x-grid-row-selected,.x-grid3-row-selected,.x-grid-item-selected,.datagrid-row-selected,tr.selected,tr.active');
   if (!jobNo) {
-    var row = document.querySelector('.x-grid-row-selected,.x-grid3-row-selected,.x-grid-item-selected,.datagrid-row-selected,tr.selected,tr.active');
+    row = document.querySelector('.x-grid-row-selected,.x-grid3-row-selected,.x-grid-item-selected,.datagrid-row-selected,tr.selected,tr.active');
     var rm = row && (row.innerText || '').match(/^\s*(\d{3,7})(?!\d)/);
     if (rm) jobNo = rm[1];
   }
@@ -195,6 +197,10 @@ function joyfixPrint() {
     return b;
   }
   bar.appendChild(el('b', '', '', '🖨️ พิมพ์ปิดงาน' + (jobNo ? ' #' + jobNo : '')));
+  btn('⤓ ดึงจาก JoyFix', function () {
+    if (text.innerText.trim() && !confirm('แทนที่ข้อความในกล่องด้วย "หมายเหตุการทำงาน" จาก JoyFix?')) return;
+    fetchNote(true);
+  });
   btn('A−', function () { cfg.size = Math.max(6, cfg.size - 1); place(); save(KEY, cfg); });
   sizeLbl = el('span');
   bar.appendChild(sizeLbl);
@@ -257,6 +263,115 @@ function joyfixPrint() {
   }
   drag(mover, function (s, dx, dy, half) { cfg.left = half(s.left + dx); cfg.top = half(s.top + dy); });
   drag(grip, function (s, dx, dy, half) { cfg.width = Math.max(20, half(s.width + dx)); cfg.height = Math.max(8, half(s.height + dy)); });
+
+  /* ---------- ดึง "หมายเหตุการทำงาน" จากหน้ารายละเอียดงานของ JoyFix ----------
+     มีหน้ารายละเอียดเปิดอยู่ = อ่านเลย / ไม่มี = กด "ดูข้อมูล" ของแถวที่เลือกให้ รออ่าน แล้วปิดหน้าต่างนั้น */
+  var NOTE = 'หมายเหตุการทำงาน';
+  var status = el('span', 'jfp-status', '', '');
+  status.style.cssText = 'flex-basis:90vw;font-size:14px';
+  function say(m) { status.textContent = m; if (m && !status.parentNode) bar.appendChild(status); }
+  function vis(e) { return !!(e.offsetParent || e.getClientRects().length); }
+  function fire(e, types) {
+    types.forEach(function (t) {
+      e.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: e.ownerDocument.defaultView }));
+    });
+  }
+  function allDocs() {
+    var out = [document];
+    (function walk(w) {
+      for (var i = 0; i < w.frames.length; i++) {
+        try { var d = w.frames[i].document; if (d && d.body) { out.push(d); walk(w.frames[i]); } } catch (e) { }
+      }
+    })(window);
+    return out;
+  }
+  function own(e) { return (e.innerText || e.textContent || '').trim(); }
+  function fieldText(c) {
+    var f = c.querySelector('textarea,input:not([type=hidden]):not([type=checkbox]):not([type=radio])');
+    return (f ? f.value : own(c)).replace(/\r/g, '').trim();
+  }
+  /* ค่าของช่อง: "ป้าย: ค่า" ในช่องเดียว / ช่องตารางถัดไป / องค์ประกอบถัดไป / ช่องกรอกหลังป้าย */
+  function noteValue(lab) {
+    var rest = own(lab).slice(NOTE.length).replace(/^\s*[:：]\s*/, '').trim();
+    if (rest) return rest;
+    var cell = lab.closest('td,th');
+    if (cell) {
+      for (var n = cell.nextElementSibling; n; n = n.nextElementSibling) {
+        if (own(n) || n.querySelector('textarea,input')) return fieldText(n);
+      }
+      return '';
+    }
+    for (var e = lab; e && e !== lab.ownerDocument.body; e = e.parentElement) {
+      if (e.nextElementSibling) return fieldText(e.nextElementSibling);
+    }
+    return null;
+  }
+  function hasJob(root) {
+    if (!jobNo) return true;
+    if (new RegExp('(^|[^0-9])' + jobNo + '([^0-9]|$)').test(own(root))) return true;
+    return [].some.call(root.querySelectorAll('input'), function (x) { return String(x.value).trim() === jobNo; });
+  }
+  function readNote() {
+    var ds = allDocs();
+    for (var i = 0; i < ds.length; i++) {
+      var d = ds[i];
+      var labs = [].filter.call(d.querySelectorAll('td,th,div,span,label,b,strong,p,legend,dt'), function (e) {
+        var t = own(e);
+        return t.indexOf(NOTE) === 0 && t.length < NOTE.length + 400 && vis(e) && !e.closest('#jfp-box,#jfp-bar') &&
+          ![].some.call(e.children, function (c) { return own(c).indexOf(NOTE) === 0; });
+      });
+      for (var j = 0; j < labs.length; j++) {
+        var v = noteValue(labs[j]);
+        if (v === null) continue;
+        var root = labs[j].closest('.x-window') || (d !== document ? d.body : null);
+        if (!root) {
+          root = labs[j];
+          while (root.parentElement && root.parentElement !== d.body && !(row && root.parentElement.contains(row))) root = root.parentElement;
+        }
+        if (!hasJob(root)) continue;
+        return { v: v, lab: labs[j], d: d };
+      }
+    }
+    return null;
+  }
+  function closeDetail(r) {
+    var fe = r.d.defaultView.frameElement;
+    var w = r.lab.closest('.x-window') || (fe && fe.closest('.x-window'));
+    var x = w && w.querySelector('.x-tool-close,.x-tool-img.x-tool-close,.x-tool [class*="close"]');
+    if (x) fire(x, ['mouseover', 'mousedown', 'mouseup', 'click']);
+  }
+  function fill(r, force) {
+    if (!r.v) { say('⚠️ "' + NOTE + '" ของงานนี้ว่าง พิมพ์เองในกล่องได้'); return; }
+    if (force || !text.innerText.trim()) { text.innerText = r.v; keep(); }
+    say('✅ ดึง "' + NOTE + '" จาก JoyFix แล้ว ตรวจ/แก้ในกล่องได้');
+  }
+  function fetchNote(force) {
+    var r = readNote();
+    if (r) { fill(r, force); return; }
+    var b0 = [].filter.call(document.querySelectorAll('button,a,span,em,td,div'), function (e) {
+      return own(e) === 'ดูข้อมูล' && vis(e) && ![].some.call(e.children, function (c) { return own(c) === 'ดูข้อมูล'; });
+    })[0];
+    if (b0) b0 = b0.closest('button,a,.x-btn,[role=button]') || b0;
+    if (!b0 || !row) { say('⚠️ ดึงอัตโนมัติไม่ได้: เลือกงานในรายการ แล้วกด "พิมพ์เอกสาร" ใหม่'); return; }
+    say('⏳ กำลังดึง "' + NOTE + '" งาน #' + jobNo + ' จาก JoyFix ...');
+    fire(b0, ['mouseover', 'mousedown', 'mouseup', 'click']);
+    var t0 = Date.now(), last = null;
+    var iv = setInterval(function () {
+      var r2 = readNote();
+      if (r2 && last && r2.v === last.v) {
+        clearInterval(iv);
+        closeDetail(r2);
+        fill(r2, force);
+        return;
+      }
+      last = r2;
+      if (Date.now() - t0 > 15000) {
+        clearInterval(iv);
+        say('⚠️ เปิดหน้ารายละเอียดงานไม่ได้ พิมพ์เองในกล่อง หรือกด "⤓ ดึงจาก JoyFix" อีกครั้ง');
+      }
+    }, 600);
+  }
+  if (jobNo && !(texts[tkey] && texts[tkey].t)) fetchNote(false);
 
   box.scrollIntoView({ block: 'center' });
   text.focus();
