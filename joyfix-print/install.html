@@ -130,12 +130,15 @@ function joyfixPrint() {
     return m ? m[1] : '';
   }
   var jobNo = jobFrom(sheet.innerText);
-  var row = document.querySelector('.x-grid-row-selected,.x-grid3-row-selected,.x-grid-item-selected,.datagrid-row-selected,tr.selected,tr.active');
-  if (!jobNo) {
-    row = document.querySelector('.x-grid-row-selected,.x-grid3-row-selected,.x-grid-item-selected,.datagrid-row-selected,tr.selected,tr.active');
-    var rm = row && (row.innerText || '').match(/^\s*(\d{3,7})(?!\d)/);
-    if (rm) jobNo = rm[1];
-  }
+  /* แถวที่เลือกในรายการงาน: แถวที่มี class/aria ว่าเลือกอยู่ และขึ้นต้นด้วยเลขที่งาน */
+  var row = null;
+  [].some.call(document.querySelectorAll('[aria-selected="true"],[class*="selected"],[class*="Selected"],tr.active'), function (e) {
+    if (!(e.offsetParent || e.getClientRects().length)) return false;
+    if (!/^\s*\d{3,7}(?!\d)/.test(e.innerText || '')) return false;
+    row = e;
+    return true;
+  });
+  if (!jobNo && row) jobNo = row.innerText.match(/^\s*(\d{3,7})/)[1];
   var tkey = jobNo || '_last';
   var texts = load(TEXTS, {});
 
@@ -196,7 +199,7 @@ function joyfixPrint() {
     bar.appendChild(b);
     return b;
   }
-  bar.appendChild(el('b', '', '', '🖨️ พิมพ์ปิดงาน' + (jobNo ? ' #' + jobNo : '')));
+  bar.appendChild(el('b', '', '', '🖨️ พิมพ์ปิดงาน v4' + (jobNo ? ' #' + jobNo : '')));
   btn('⤓ ดึงจาก JoyFix', function () {
     if (text.innerText.trim() && !confirm('แทนที่ข้อความในกล่องด้วย "หมายเหตุการทำงาน" จาก JoyFix?')) return;
     fetchNote(true);
@@ -371,7 +374,9 @@ function joyfixPrint() {
       }
     }, 600);
   }
-  if (jobNo && !(texts[tkey] && texts[tkey].t)) fetchNote(false);
+  if (!jobNo) say('⚠️ ไม่รู้เลขที่งาน จึงดึงหมายเหตุไม่ได้: แตะเลือกแถวงานในรายการก่อน แล้วค่อยกด "พิมพ์เอกสาร"');
+  else if (texts[tkey] && texts[tkey].t) say('ใช้ข้อความที่บันทึกไว้ของงาน #' + jobNo + ' (ดึงใหม่กด ⤓ ดึงจาก JoyFix)');
+  else fetchNote(false);
 
   box.scrollIntoView({ block: 'center' });
   text.focus();

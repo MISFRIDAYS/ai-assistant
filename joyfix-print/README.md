@@ -14,7 +14,7 @@
 ## ติดตั้ง
 เปิด `install.html` ใน Chrome แล้วทำตามหน้านั้น หรือสร้างบุ๊กมาร์กชื่อ **พิมพ์ปิดงาน** แล้ววางโค้ดจาก `bookmarklet.txt` (บรรทัดเดียว) ลงช่อง URL
 
-แก้โค้ด: แก้ฟังก์ชันใน `install.html` แล้วรัน `node joyfix-print/build.js` เพื่อสร้าง `bookmarklet.txt` ใหม่
+แก้โค้ด: แก้ฟังก์ชันใน `install.html` แล้วรัน `npm i --no-save terser@5 && node joyfix-print/build.js` เพื่อสร้าง `bookmarklet.txt` ใหม่ (ย่อโค้ดให้สั้น)
 
 ## ใช้งาน
 1. JoyFix: เลือกงาน → **พิมพ์เอกสาร** → ขึ้นหน้า **ตัวอย่างก่อนพิมพ์** (เอกสารอยู่ใน iframe ของหน้าต่างนี้)

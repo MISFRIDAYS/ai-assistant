@@ -229,3 +229,22 @@ test('หน้ารายละเอียดของงานอื่น�
   assert.strictEqual(await frame(p).evaluate(() => document.getElementById('jfp-text').innerText), '');
   await ctx.close();
 });
+
+test('ไม่ได้เลือกแถวงาน: แถบบอกว่าไม่รู้เลขที่งาน (ไม่เงียบ)', async () => {
+  const ctx = await browser.newContext();
+  const { p } = await open(ctx, { '/repair': LIST_BTN.replace(' x-grid-row-selected', ''), '/preview': PREVIEW });
+  await run(p);
+  assert.match(await frame(p).textContent('#jfp-bar'), /v4[\s\S]*ไม่รู้เลขที่งาน/);
+  await ctx.close();
+});
+
+test('แถวที่เลือกบอกด้วย aria-selected (ExtJS รุ่นใหม่) ก็ใช้ได้', async () => {
+  const ctx = await browser.newContext();
+  const page = LIST_BTN.replace('class="x-grid-row x-grid-row-selected"', 'class="x-grid-row" aria-selected="true"');
+  const { p } = await open(ctx, { '/repair': page, '/preview': PREVIEW });
+  await run(p);
+  const f = frame(p);
+  await f.waitForFunction(() => document.getElementById('jfp-text').innerText.trim() !== '', null, { timeout: 8000 });
+  assert.match(await f.textContent('#jfp-bar'), /#13503/);
+  await ctx.close();
+});
