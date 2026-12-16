@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JoyFix พิมพ์ปิดงานรอบเดียว</title>
+<meta name="claude:search" content="Install page for a browser bookmarklet that adds a text box for repair details onto a repair-shop job closing print page, so the details and the form print on one sheet in a single pass. A person drags the green button to the bookmarks bar or copies the bookmarklet code. Plain instruction page in Thai with a green accent.">
+<style>
+  :root { color-scheme: light dark; --bg: light-dark(#fff, #14171a); --ink: light-dark(#222, #e8e8e8); --note: light-dark(#fff7e0, #3a3115); }
+  :root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; }
+  body { font-family: system-ui, "Sarabun", sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; line-height: 1.6; background: var(--bg); color: var(--ink); }
+  h1 { font-size: 24px; }
+  .bm { display: inline-block; padding: 10px 18px; background: #0a7d3b; color: #fff; border-radius: 8px; text-decoration: none; font-size: 18px; font-weight: bold; cursor: grab; }
+  textarea { width: 100%; font-size: 12px; }
+  button { font-size: 16px; padding: 6px 14px; }
+  ol > li { margin-bottom: 10px; }
+  .note { background: var(--note); border-left: 4px solid #e0a800; padding: 8px 12px; }
+</style>
+</head>
+<body>
+<h1>🖨️ JoyFix: พิมพ์ใบปิดงานพร้อมรายละเอียดการซ่อมในรอบเดียว</h1>
+<p>เดิมต้องพิมพ์รายละเอียดการซ่อมจาก Word ก่อน แล้วใส่กระดาษแผ่นเดิมกลับเข้าไปพิมพ์ใบปิดงานทับ
+บุ๊กมาร์กนี้ใส่กล่องข้อความลงบนหน้าพิมพ์ใบปิดงานของ JoyFix ให้เลย พิมพ์ครั้งเดียวได้ทั้งสองอย่างบนแผ่นเดียวกัน</p>
+
+<h2>ติดตั้ง (ครั้งเดียวต่อเครื่อง)</h2>
+<ol>
+  <li>เปิดแถบบุ๊กมาร์กใน Chrome: กด <b>Ctrl+Shift+B</b></li>
+  <li><b>ลาก</b> ปุ่มสีเขียวนี้ไปวางบนแถบบุ๊กมาร์ก:
+    <a class="bm" id="bm" href="#" onclick="document.getElementById('drag').textContent='ต้องลากไปวางบนแถบบุ๊กมาร์ก ไม่ใช่กด';return false">พิมพ์ปิดงาน</a>
+    <span id="drag" style="color:#c00"></span></li>
+  <li>ถ้าลากไม่ได้: กด ⭐ บุ๊กมาร์กหน้านี้ → แก้ไข → ชื่อ <b>พิมพ์ปิดงาน</b> → ลบ URL เดิม แล้ววางโค้ดนี้แทน → บันทึก
+    <textarea id="code" readonly rows="4" onclick="this.select()"></textarea>
+    <button onclick="copyCode()">📋 คัดลอกโค้ดบุ๊กมาร์ก</button> <span id="copied"></span></li>
+</ol>
+
+<h2>ใช้งาน</h2>
+<ol>
+  <li>ใน JoyFix ปิดงานตามปกติ แล้วเปิด <b>หน้าพิมพ์ใบปิดงาน</b> (ถ้าหน้าต่างพิมพ์เด้งขึ้นมาเอง กด <b>ยกเลิก</b> ไปก่อน)</li>
+  <li>กดบุ๊กมาร์ก <b>พิมพ์ปิดงาน</b> จะมีกล่องเส้นประสีเขียวขึ้นบนใบงาน</li>
+  <li>พิมพ์รายละเอียดการซ่อมในกล่อง หรือคัดลอกจาก Word มาวาง (Ctrl+V)</li>
+  <li><b>ครั้งแรกครั้งเดียว:</b> ลากแถบเขียวด้านบนกล่องไปไว้ตรงช่องว่างที่เคยพิมพ์รายละเอียด
+    และลากมุมขวาล่างของกล่องเพื่อปรับขนาด ระบบจำตำแหน่ง ขนาด และขนาดตัวอักษรไว้ใช้ครั้งต่อไป</li>
+  <li>กด <b>🖨️ พิมพ์</b> ที่แถบด้านบนขวา → ได้ใบปิดงานพร้อมรายละเอียดในแผ่นเดียว
+    (กรอบเส้นประและปุ่มต่าง ๆ ไม่ออกในกระดาษ)</li>
+</ol>
+<p class="note">ข้อความที่พิมพ์ไว้จำแยกตามเลขที่งาน เปิดงานเดิมซ้ำแล้วกดบุ๊กมาร์กจะได้ข้อความเดิมคืน
+ตำแหน่งกล่องจำแยกตามเครื่องและเบราว์เซอร์ ถ้าใช้หลายเครื่องต้องลากตั้งตำแหน่งครั้งแรกทุกเครื่อง
+ปุ่ม <b>↺ ตำแหน่งเริ่มต้น</b> ใช้ย้ายกล่องกลับที่เดิมถ้าลากหลุดไป</p>
+
+<script id="src">
+function joyfixPrint() {
+  var KEY = 'joyfixPrintBox', TEXTS = 'joyfixPrintTexts';
+  var DEF = { left: 15, top: 110, width: 180, height: 60, size: 12 };
+
+  /* หน้าพิมพ์บางแบบวางใบงานไว้ใน iframe: ใช้เอกสารที่มีเลขงาน/ข้อความมากที่สุด */
+  function pickWin() {
+    var best = window, bestLen = (document.body && document.body.innerText || '').length;
+    for (var i = 0; i < window.frames.length; i++) {
+      try {
+        var d = window.frames[i].document, t = (d.body && d.body.innerText) || '';
+        if (t.length > bestLen) { best = window.frames[i]; bestLen = t.length; }
+      } catch (e) { }
+    }
+    return best;
+  }
+  var win = pickWin(), doc = win.document;
+  if (!doc.body) { alert('เปิดหน้าพิมพ์ใบปิดงานของ JoyFix ก่อน แล้วกดบุ๊กมาร์กนี้'); return; }
+
+  var old = doc.getElementById('jfp-box');
+  if (old) { doc.getElementById('jfp-bar').style.display = ''; doc.getElementById('jfp-text').focus(); return; }
+
+  function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
+
+  var cfg = load(KEY, {});
+  for (var k in DEF) if (typeof cfg[k] !== 'number' || !isFinite(cfg[k])) cfg[k] = DEF[k];
+
+  var pageText = doc.body.innerText || '';
+  var m = pageText.match(/(?:หมายเลขงาน|เลขที่งาน|เลขที่ใบงาน)[^\n#]{0,40}#\s*(\d{3,7})(?!\d)/) ||
+    pageText.match(/(?:หมายเลขงาน|เลขที่งาน|เลขที่ใบงาน)\s*[:：]?\s*(\d{3,7})(?!\d)/) ||
+    pageText.match(/#(\d{3,7})(?!\d)/);
+  var jobNo = m ? m[1] : '';
+  var texts = load(TEXTS, {});
+
+  var PX = 96 / 25.4; /* px ต่อ 1 มม. */
+
+  var css = doc.createElement('style');
+  css.id = 'jfp-css';
+  css.textContent =
+    '#jfp-box{position:absolute;z-index:2147483000}' +
+    '#jfp-text{box-sizing:border-box;outline:2px dashed #0a7d3b;background:rgba(10,125,59,.04);resize:both;overflow:auto;' +
+      'min-width:20mm;min-height:8mm;white-space:pre-wrap;word-wrap:break-word;line-height:1.35;color:#000;padding:1mm;' +
+      'font-family:inherit;text-align:left;cursor:text}' +
+    '#jfp-text:empty:before{content:attr(data-ph);color:#999}' +
+    '#jfp-handle{position:absolute;left:-2px;right:-2px;top:-24px;height:22px;background:#0a7d3b;color:#fff;font:13px/22px system-ui,sans-serif;' +
+      'padding:0 8px;cursor:move;user-select:none;border-radius:4px 4px 0 0;white-space:nowrap;overflow:hidden}' +
+    '#jfp-bar{position:fixed;z-index:2147483001;top:8px;right:8px;background:#fff;border:2px solid #0a7d3b;border-radius:8px;padding:6px 8px;' +
+      'font:14px system-ui,sans-serif;color:#222;box-shadow:0 2px 8px rgba(0,0,0,.25);display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:96vw}' +
+    '#jfp-bar button{font:14px system-ui,sans-serif;padding:4px 10px;cursor:pointer;border:1px solid #aaa;border-radius:5px;background:#f4f4f4;color:#222}' +
+    '#jfp-bar button.jfp-go{background:#0a7d3b;color:#fff;border-color:#0a7d3b;font-weight:bold}' +
+    '@media print{.jfp-ui{display:none!important}' +
+      '#jfp-text{outline:none!important;background:transparent!important;overflow:visible!important;resize:none!important}' +
+      '#jfp-text:empty:before{content:none}}';
+  doc.head ? doc.head.appendChild(css) : doc.body.appendChild(css);
+
+  var box = doc.createElement('div');
+  box.id = 'jfp-box';
+  var handle = doc.createElement('div');
+  handle.id = 'jfp-handle';
+  handle.className = 'jfp-ui';
+  handle.textContent = '✥ ลากตรงนี้เพื่อย้าย · ลากมุมขวาล่างเพื่อปรับขนาด';
+  var text = doc.createElement('div');
+  text.id = 'jfp-text';
+  text.setAttribute('data-ph', 'พิมพ์หรือวางรายละเอียดการซ่อมที่นี่');
+  try { text.contentEditable = 'plaintext-only'; } catch (e) { text.contentEditable = 'true'; }
+  if (text.contentEditable !== 'plaintext-only') text.contentEditable = 'true';
+  text.innerText = (jobNo && texts[jobNo] && texts[jobNo].t) || '';
+  box.appendChild(handle);
+  box.appendChild(text);
+  doc.body.appendChild(box);
+
+  /* ตำแหน่งนับจากมุมซ้ายบนของใบงาน (ไม่ใช่ขอบกระดาษ) จึงตรงกับฟอร์มทุกครั้ง */
+  function place() {
+    box.style.left = cfg.left + 'mm';
+    box.style.top = cfg.top + 'mm';
+    text.style.width = cfg.width + 'mm';
+    text.style.height = cfg.height + 'mm';
+    text.style.fontSize = cfg.size + 'pt';
+    sizeLbl.textContent = cfg.size + 'pt';
+  }
+
+  var bar = doc.createElement('div');
+  bar.id = 'jfp-bar';
+  bar.className = 'jfp-ui';
+  function btn(label, title, fn, cls) {
+    var b = doc.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.title = title;
+    if (cls) b.className = cls;
+    b.onclick = fn;
+    bar.appendChild(b);
+    return b;
+  }
+  var title = doc.createElement('b');
+  title.textContent = '🖨️ พิมพ์ปิดงาน' + (jobNo ? ' #' + jobNo : '');
+  bar.appendChild(title);
+  btn('A−', 'ตัวอักษรเล็กลง', function () { cfg.size = Math.max(6, cfg.size - 1); place(); save(KEY, cfg); });
+  var sizeLbl = doc.createElement('span');
+  bar.appendChild(sizeLbl);
+  btn('A+', 'ตัวอักษรใหญ่ขึ้น', function () { cfg.size = Math.min(28, cfg.size + 1); place(); save(KEY, cfg); });
+  btn('ล้างข้อความ', 'ลบข้อความในกล่อง', function () {
+    if (!text.innerText.trim() || confirm('ลบข้อความในกล่อง?')) { text.innerText = ''; keep(); text.focus(); }
+  });
+  btn('↺ ตำแหน่งเริ่มต้น', 'ย้ายกล่องกลับตำแหน่งเริ่มต้น', function () {
+    var s = cfg.size; cfg = {}; for (var k in DEF) cfg[k] = DEF[k]; cfg.size = s; place(); save(KEY, cfg);
+    box.scrollIntoView({ block: 'center' });
+  });
+  btn('🖨️ พิมพ์', 'พิมพ์ใบปิดงานพร้อมรายละเอียด', function () {
+    if (!text.innerText.trim() && !confirm('ยังไม่ได้ใส่รายละเอียดการซ่อม พิมพ์เลยไหม?')) return;
+    text.blur();
+    win.focus();
+    win.print();
+  }, 'jfp-go');
+  btn('✕', 'ซ่อนแถบนี้ (กดบุ๊กมาร์กอีกครั้งเพื่อแสดง)', function () { bar.style.display = 'none'; });
+  doc.body.appendChild(bar);
+  place();
+
+  /* วางจาก Word: เอาเฉพาะข้อความ ไม่เอาสี/ตาราง/ฟอนต์ */
+  text.addEventListener('paste', function (e) {
+    var t = e.clipboardData && e.clipboardData.getData('text/plain');
+    if (t == null) return;
+    e.preventDefault();
+    t = t.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+    if (!doc.execCommand('insertText', false, t)) text.innerText += t;
+  });
+
+  function keep() {
+    if (!jobNo) return;
+    texts = load(TEXTS, {});
+    var t = text.innerText.replace(/\n+$/, '');
+    if (t) texts[jobNo] = { t: t, at: Date.now() }; else delete texts[jobNo];
+    var ks = Object.keys(texts).sort(function (a, b) { return texts[b].at - texts[a].at; });
+    ks.slice(50).forEach(function (k) { delete texts[k]; });
+    save(TEXTS, texts);
+  }
+  text.addEventListener('input', keep);
+
+  /* ลากย้าย */
+  handle.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    var sx = e.clientX, sy = e.clientY, l = cfg.left, t = cfg.top;
+    function mv(ev) {
+      cfg.left = Math.round((l + (ev.clientX - sx) / PX) * 2) / 2;
+      cfg.top = Math.round((t + (ev.clientY - sy) / PX) * 2) / 2;
+      place();
+    }
+    function up() {
+      doc.removeEventListener('pointermove', mv);
+      doc.removeEventListener('pointerup', up);
+      save(KEY, cfg);
+    }
+    doc.addEventListener('pointermove', mv);
+    doc.addEventListener('pointerup', up);
+  });
+
+  /* ปรับขนาดด้วยมุมขวาล่าง (resize ของ CSS) แล้วจำไว้ */
+  function readSize() {
+    var w = Math.round(text.offsetWidth / PX * 2) / 2, h = Math.round(text.offsetHeight / PX * 2) / 2;
+    if (w && h && (w !== cfg.width || h !== cfg.height)) { cfg.width = w; cfg.height = h; save(KEY, cfg); }
+  }
+  text.addEventListener('pointerup', readSize);
+  text.addEventListener('mouseup', readSize);
+  if (win.ResizeObserver) {
+    var rt;
+    new win.ResizeObserver(function () { clearTimeout(rt); rt = setTimeout(readSize, 300); }).observe(text);
+  }
+
+  box.scrollIntoView({ block: 'center' });
+  text.focus();
+}
+</script>
+<script>
+  var code = 'javascript:' + encodeURIComponent('(' + joyfixPrint.toString() + ')();void 0');
+  document.getElementById('bm').href = code;
+  document.getElementById('code').value = code;
+  function copyCode() {
+    var t = document.getElementById('code');
+    t.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { }
+    if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(function () { ok = true; show(); }, show); else show();
+    function show() { document.getElementById('copied').textContent = ok ? '✅ คัดลอกแล้ว' : 'กด Ctrl+C เพื่อคัดลอก'; }
+  }
+</script>
+</body>
+</html>
