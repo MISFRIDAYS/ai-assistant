@@ -120,7 +120,10 @@ function doPost(e) {
     return page_('⚠️ ไม่พบเลขที่งาน', '<p>เปิดหน้า <b>รายละเอียดงาน</b> ที่มีเลขที่งานก่อน แล้วกดบุ๊กมาร์กอีกครั้ง</p>' +
       (lineReady_() ? pendingSection_(p.token, null) : '') + debug_(p.text, true));
   }
-  return lineStaffPage_(p.token, job, '', '', p.req);
+  job.trackUrl = pickTrackUrl_(job.jobNo, p.links, p.page);
+  const page = lineStaffPage_(p.token, job, '', '', p.req);
+  // ส่งอัตโนมัติหลังบันทึกงานใน JoyFix (ฟอร์มซ่อนในหน้า JoyFix): ไม่ต้องแสดงหน้าเต็ม
+  return p.bg ? page_('OK', '') : page;
 }
 
 // ---------------------------------------------------------------------------
@@ -147,6 +150,10 @@ function adminAction_(p) {
     props.setProperty('alertEmail', String(p.alertEmail || '').trim());
     props.setProperty('alertLine', p.alertLine ? '1' : '');
     msg = '✅ บันทึกการแจ้งเตือนงานใหม่แล้ว';
+  } else if (p.action === 'track_tpl') {
+    const t = String(p.trackTpl || '').trim();
+    PropertiesService.getScriptProperties().setProperty('trackTpl', /^https?:\/\//.test(t) ? t : '');
+    msg = t && !/^https?:\/\//.test(t) ? '❌ ลิงก์ต้องขึ้นต้นด้วย http:// หรือ https://' : '✅ บันทึกลิงก์ใบงาน JoyFix แล้ว';
   } else if (p.action === 'unlink_staff' && users[p.token]) {
     delete users[p.token].lineUserId;
     msg = 'ยกเลิกการผูก LINE ของ ' + users[p.token].name + ' แล้ว';
@@ -191,6 +198,11 @@ function adminPage_(msg) {
     '<p>เพิ่มชื่อ → กด "คัดลอก" ลิงก์ตั้งค่า → ส่งให้เขาทาง LINE <b>ส่วนตัว</b> → เขาเปิดลิงก์แล้วสร้างบุ๊กมาร์ก</p>' +
     '<p>อยากให้พนักงานได้แจ้งเตือนงานใหม่ทาง LINE: ให้เขาเพิ่มเพื่อน LINE OA ของร้าน แล้วส่งข้อความตามช่อง "LINE รับแจ้งเตือน"</p>' +
     alertAdminSection_(form) +
+    '<h3>🔗 ลิงก์ใบงาน / ติดตามสถานะของ JoyFix</h3>' +
+    '<p>ปกติระบบอ่านลิงก์จากหน้ารายละเอียดงานใน JoyFix เอง ถ้าลิงก์ของ JoyFix เป็นแบบเดียวกันทุกงาน ' +
+      'ใส่ไว้ที่นี่ได้ โดยพิมพ์ <b>{no}</b> แทนเลขที่งาน (แม่นกว่า)</p>' +
+    form('track_tpl', '<input name="trackTpl" size="44" placeholder="https://.../track?job={no}" value="' +
+      esc_(PropertiesService.getScriptProperties().getProperty('trackTpl') || '') + '"> ', 'บันทึก') +
     '<p style="color:#a00">ลิงก์หน้านี้เป็นของผู้ดูแลเท่านั้น อย่าแชร์</p>' + copyScript_());
 }
 
@@ -333,10 +345,25 @@ function collectorJs_(url, token) {
         return h && Date.now() - h.t < 6 * 3600000 ? h.id : '';
       } catch (e) { return ''; }
     }
-    function send(text, target, grid) {
+    function links() {
+      var out = [];
+      docs().forEach(function (d) {
+        [].forEach.call(d.querySelectorAll('a[href],img[src],iframe[src],input'), function (e) {
+          var u = e.tagName === 'INPUT' ? e.value : (e.href || e.src);
+          if (/^https?:\/\//i.test(u || '') && out.indexOf(u) === -1) out.push(u);
+        });
+        ((d.body && d.body.innerText) || '').replace(/https?:\/\/[^\s"'<>]+/g, function (u) {
+          if (out.indexOf(u) === -1) out.push(u);
+          return u;
+        });
+      });
+      return JSON.stringify(out.slice(0, 300));
+    }
+    function send(text, target, grid, extra) {
       var f = document.createElement('form');
       f.method = 'POST'; f.action = U; f.target = target; f.style.display = 'none';
-      [['token', K], ['text', text.slice(0, 300000)], ['page', location.href], ['req', hint()], ['grid', grid || '']].forEach(function (p) {
+      [['token', K], ['text', text.slice(0, 300000)], ['page', location.href], ['req', hint()], ['grid', grid || ''],
+        ['links', links()]].concat(extra || []).forEach(function (p) {
         var x = document.createElement('textarea'); x.name = p[0]; x.value = p[1]; f.appendChild(x);
       });
       B.appendChild(f); f.submit(); f.remove();
@@ -355,6 +382,7 @@ function collectorJs_(url, token) {
       ['phone', 'เบอร์โทร', ['มือถือ', 'โทรศัพท์มือถือ', 'เบอร์มือถือ', 'เบอร์โทร', 'เบอร์โทรศัพท์', 'โทรศัพท์']],
       ['address', 'ที่อยู่', ['ที่อยู่']],
       ['device', 'อุปกรณ์/ยี่ห้อ/รุ่น', ['ยี่ห้อ/ลักษณะ', 'ยี่ห้อ']],
+      ['sn', 'SN', ['SN', 'S/N', 'SerialNo', 'SerialNumber', 'Serial', 'หมายเลขเครื่อง']],
       ['symptom', 'อาการ', ['ความต้องการลูกค้า', 'อาการเสีย', 'อาการ']],
       ['extra', 'รายละเอียดอื่น', ['รายละเอียดอื่นๆ', 'รายละเอียดอื่น ๆ', 'หมายเหตุ']]
     ];
@@ -473,9 +501,96 @@ function collectorJs_(url, token) {
       });
       o.appendChild(tb);
       o.appendChild(el('div', 'background:#f1fbf4;padding:8px;border-radius:6px',
-        'กรอกให้ ' + filled + ' ช่อง ช่องที่เหลือกด "คัดลอก" แล้ววางเอง → ตรวจ แล้วกดบันทึกใน JoyFix → ' +
-        'เปิดงานที่เพิ่งบันทึก แล้วกดบุ๊กมาร์ก LINE ลูกค้า อีกครั้ง ลูกค้าจะได้เลขที่งานใน LINE'));
-      o.appendChild(btn('ปิด', false, function () { o.remove(); }));
+        'กรอกให้ ' + filled + ' ช่อง ช่องที่เหลือกด "คัดลอก" แล้ววางเอง → ตรวจ แล้วกดบันทึกใน JoyFix'));
+      var st = el('div', 'margin-top:8px;padding:8px;border-radius:6px;background:#fff8e1',
+        '⏳ รอบันทึกใน JoyFix... ได้เลขที่งานแล้วระบบส่งใบงานให้ลูกค้าทาง LINE เอง (เปิดหน้านี้ไว้)');
+      o.appendChild(st);
+      o.appendChild(btn('ปิด', false, function () { stop = true; o.remove(); }));
+      var before = jobNoOnPage(), t0 = Date.now(), stop = false;
+      var iv = setInterval(function () {
+        if (stop || Date.now() - t0 > 20 * 60000) { clearInterval(iv); return; }
+        var no = jobNoOnPage();
+        if (!no || no === before || !hasPhone(it.phone)) return;
+        clearInterval(iv);
+        autoSend(no, it, st);
+      }, 1500);
+    }
+    function jobNoOnPage() {
+      var no = '';
+      inputsAll().some(function (x) {
+        if (/^(เลขที่งาน|หมายเลขงาน|เลขที่ใบงาน)/.test(x.label) && /^\d{3,7}$/.test(String(x.el.value).trim())) {
+          no = String(x.el.value).trim(); return true;
+        }
+        return false;
+      });
+      if (no) return no;
+      docs().some(function (d) {
+        var m = ((d.body && d.body.innerText) || '').match(/(?:เลขที่งาน|หมายเลขงาน|เลขที่ใบงาน)\s*[:：#]?\s*(\d{3,7})/);
+        if (m) no = m[1];
+        return !!m;
+      });
+      return no;
+    }
+    function hasPhone(p) {
+      var tail = String(p || '').replace(/\D/g, '').slice(-9);
+      if (tail.length < 9) return true;
+      var all = docs().map(function (d) { return (d.body && d.body.innerText) || ''; }).join(' ') + ' ' +
+        inputsAll().map(function (x) { return x.el.value; }).join(' ');
+      return all.replace(/\D/g, '').indexOf(tail) !== -1;
+    }
+    function autoSend(no, it, st) {
+      st.textContent = '📤 ได้เลขที่งาน #' + no + ' กำลังส่งใบงานให้ลูกค้า...';
+      var name = 'jflbg' + Date.now();
+      var fr = document.createElement('iframe');
+      fr.name = name; fr.style.display = 'none';
+      B.appendChild(fr);
+      send(docs().map(grab).join('\n=====\n'), name, '', [['bg', '1']]);
+      var tries = 0;
+      (function check() {
+        jsonp({ reqId: it.id }, function (d) {
+          var r = d && d.req;
+          if (r && r.linked) {
+            st.style.background = '#e8f8ee';
+            st.textContent = '✅ ส่งใบงาน #' + (r.jobNo || no) + ' ให้ลูกค้าทาง LINE แล้ว' +
+              (r.trackUrl ? ' (ลิงก์ใบงานของ JoyFix)' : ' — ⚠️ ไม่พบลิงก์ใบงานของ JoyFix ในหน้านี้ ' +
+                'เปิดงาน #' + no + ' แล้วกดบุ๊กมาร์กเพื่อใส่ลิงก์');
+            try { localStorage.removeItem(HK); } catch (e) {}
+            setTimeout(function () { fr.remove(); }, 5000);
+          } else if (++tries < 12) setTimeout(check, 2500);
+          else {
+            st.style.background = '#fdecea';
+            st.textContent = '⚠️ ยังส่งไม่ได้ (เบอร์ในงานอาจไม่ตรงกับคำขอ) เปิดงาน #' + no +
+              ' แล้วกดบุ๊กมาร์ก LINE ลูกค้า เพื่อผูกเอง';
+          }
+        });
+      })();
+    }
+    function inputsAll() {
+      var out = [];
+      docs().forEach(function (d) {
+        [].forEach.call(d.querySelectorAll('input,textarea'), function (f) {
+          if (f.type === 'hidden' || !vis(f)) return;
+          out.push({ el: f, label: labelOf(f, d) });
+        });
+      });
+      return out;
+    }
+    function jsonp(params, done) {
+      var cb = 'jflcb' + Date.now() + Math.floor(Math.random() * 1000), fin = false, s = document.createElement('script');
+      function end(d) {
+        if (fin) return;
+        fin = true;
+        try { delete window[cb]; } catch (e) { window[cb] = null; }
+        s.remove();
+        done(d);
+      }
+      window[cb] = function (d) { end(d); };
+      s.onerror = function () { end(null); };
+      var q = '?pending=' + encodeURIComponent(K) + '&cb=' + cb;
+      for (var k in params) q += '&' + k + '=' + encodeURIComponent(params[k]);
+      s.src = U + q;
+      (document.head || B).appendChild(s);
+      setTimeout(function () { end(null); }, 8000);
     }
     function fail(msg) {
       var o = box();
@@ -553,21 +668,12 @@ function collectorJs_(url, token) {
     /* ---------- เริ่ม: ฟอร์มเปิดงานใหม่ที่ยังว่าง = ถามคำขอจาก LINE ก่อน ---------- */
     var nameBox = find(inputs(), MAP[0][2]);
     if (selected() || !nameBox || String(nameBox.el.value).trim()) { start(); return; }
-    var cb = 'jflcb' + Date.now(), done = false, s = document.createElement('script');
-    function fin(items) {
-      if (done) return;
-      done = true;
-      try { delete window[cb]; } catch (e) { window[cb] = null; }
-      s.remove();
+    jsonp({}, function (d) {
+      var items = d && d.items ? d.items : null;
       if (items === null) fail('โหลดคำขอแจ้งซ่อมจาก LINE ไม่ได้ (เน็ตช้าหรือหน้า JoyFix บล็อก) กดส่งข้อมูลหน้านี้ แล้วดูรายการคำขอในหน้าที่เปิดขึ้น');
       else if (!items.length) fail('ยังไม่มีคำขอแจ้งซ่อมจาก LINE ที่รอรับงาน');
       else overlay(items);
-    }
-    window[cb] = function (d) { fin(d && d.items ? d.items : null); };
-    s.onerror = function () { fin(null); };
-    s.src = U + '?pending=' + encodeURIComponent(K) + '&cb=' + cb;
-    (document.head || B).appendChild(s);
-    setTimeout(function () { fin(null); }, 8000);
+    });
   }.toString() + ')(' + JSON.stringify(url) + ',' + JSON.stringify(token) + ');';
 }
 
@@ -591,6 +697,7 @@ const FIELD_LABELS = {
   model: ['รุ่นเฉพาะ'],
   receivedAt: ['รับงานเมื่อ'],
   phone: ['มือถือ', 'โทรศัพท์มือถือ', 'โทรศัพท์', 'เบอร์โทรศัพท์', 'เบอร์โทร'],
+  sn: ['SN', 'S/N', 'Serial No', 'Serial Number'],
 };
 
 // ป้ายของช่องอื่นบนหน้าเดียวกัน ใช้กันไม่ให้ช่องว่าง (เช่น ผู้ซ่อม ที่ยังไม่มีชื่อ) ไปหยิบป้ายถัดไปมาเป็นค่า
@@ -709,7 +816,10 @@ const LINE_CONFIG = {
   // พนักงานผูกคำขอกับงานใน JoyFix แล้ว: ส่งเลขที่งานหาลูกค้าทันที (นับโควตา 1 ข้อความ)
   // ถ้า false ลูกค้ากดเมนู "ติดตามงาน" แล้วจะเห็นเลขที่งานเอง (ฟรี)
   pushOnAccept: true,
-  acceptMessage: '📋 ร้านรับงานของคุณเข้าระบบแล้วครับ\nเลขที่งาน #{no} (จากใบแจ้งซ่อม #{req})\nกดเมนู "ติดตามงาน" เพื่อดูสถานะได้ตลอดครับ',
+  acceptMessage: '📋 ร้านรับงานของคุณเข้าระบบแล้วครับ\nเลขที่งาน #{no} (จากใบแจ้งซ่อม #{req})\n{link}',
+  // {link} = ลิงก์ใบงาน/ติดตามสถานะของ JoyFix (ถ้ามี) ไม่มี = ใช้ข้อความนี้แทน
+  noLinkText: 'กดเมนู "ติดตามงาน" เพื่อดูสถานะได้ตลอดครับ',
+  linkText: 'ดูใบงานและสถานะงานแบบเรียลไทม์:\n{url}',
 
   // คำขอที่ยังไม่มีใครรับ: เตือนพนักงานซ้ำ
   remindAfterMin: 15,      // เตือนครั้งแรกหลังลูกค้าแจ้ง (นาที)
@@ -724,7 +834,7 @@ const LINE_CONFIG = {
 };
 
 // ปุ่มบนหน้าพนักงาน (ต้องมีบุ๊กมาร์กของพนักงาน)
-const STAFF_ACTIONS = ['line_done', 'line_page', 'line_link', 'line_reqcancel'];
+const STAFF_ACTIONS = ['line_done', 'line_page', 'line_link', 'line_reqcancel', 'line_trackurl'];
 
 // ---------------------------------------------------------------------------
 // ผู้ดูแล: รันใน script.google.com
@@ -830,13 +940,14 @@ function lineQuota_() {
 // ---------------------------------------------------------------------------
 
 const JOB_COLS = ['เลขที่งาน', 'ชื่อลูกค้า', 'ชนิดของงาน', 'ยี่ห้อ/รุ่น', 'อาการ/ความต้องการ', 'หมายเหตุการทำงาน',
-  'ค่าบริการ', 'ชำระแล้ว', 'สถานะ JoyFix', 'รับงานเมื่อ', 'เสร็จเมื่อ', 'แจ้ง LINE เมื่อ', 'อัปเดตล่าสุด', 'เบอร์โทร'];
+  'ค่าบริการ', 'ชำระแล้ว', 'สถานะ JoyFix', 'รับงานเมื่อ', 'เสร็จเมื่อ', 'แจ้ง LINE เมื่อ', 'อัปเดตล่าสุด', 'เบอร์โทร',
+  'ลิงก์ใบงาน JoyFix'];
 const LINK_COLS = ['LINE userId', 'ชื่อ LINE', 'เลขที่งาน', 'ผูกเมื่อ'];
 const REQ_COLS = ['เลขคำขอ', 'LINE userId', 'ชื่อ LINE', 'ชื่อลูกค้า', 'เบอร์โทร', 'อุปกรณ์/ยี่ห้อ/รุ่น', 'อาการ',
   'รูปแบบบริการ', 'ที่อยู่', 'วันเวลาที่สะดวก', 'หมายเหตุ', 'สถานะ', 'เลขที่งาน JoyFix', 'แจ้งเมื่อ', 'รับงานเมื่อ',
-  'เตือนพนักงานล่าสุด'];
+  'เตือนพนักงานล่าสุด', 'SN'];
 const REQ_KEYS = ['id', 'userId', 'lineName', 'name', 'phone', 'device', 'symptom', 'service', 'address', 'when', 'note',
-  'status', 'jobNo', 'at', 'acceptedAt', 'remindedAt'];
+  'status', 'jobNo', 'at', 'acceptedAt', 'remindedAt', 'sn'];
 const REQ_STATUS = { pending: 'รอร้านรับงาน', accepted: 'รับงานเข้าระบบแล้ว', cancelled: 'ยกเลิก' };
 
 let DB_ = null;
@@ -896,14 +1007,14 @@ function rowToJob_(r) {
   return {
     jobNo: r[0], customer: r[1], jobType: r[2], device: r[3], request: r[4], workNote: r[5],
     fee: parseFloat(r[6]) || 0, paid: r[7] === 'ใช่', status: r[8], receivedAt: r[9],
-    doneAt: r[10], notifiedAt: r[11], updatedAt: r[12], phone: r[13] || '',
+    doneAt: r[10], notifiedAt: r[11], updatedAt: r[12], phone: r[13] || '', trackUrl: r[14] || '',
   };
 }
 
 function jobToRow_(j) {
   return [j.jobNo, j.customer || '', j.jobType || '', j.device || '', j.request || '', j.workNote || '',
     j.fee || '', j.paid ? 'ใช่' : '', j.status || '', j.receivedAt || '', j.doneAt || '', j.notifiedAt || '', now_(),
-    j.phone || ''];
+    j.phone || '', j.trackUrl || ''];
 }
 
 /** บันทึกงาน (อัปเดตถ้ามีอยู่แล้ว) คืนค่างานที่บันทึก */
@@ -1018,6 +1129,7 @@ function lineStaffPage_(token, rawJob, msg, jobNo, reqHint) {
   return page_('💬 LINE ลูกค้า: งาน #' + esc_(job.jobNo),
     (msg ? '<p style="background:#eef;padding:8px">' + msg + '</p>' : '') +
     jobTable_(job) +
+    trackUrlSection_(token, job) +
     pendingSection_(token, job, reqHint) +
     '<h3>1. ส่งใบงานให้ลูกค้า (ฟรี)</h3>' +
     (links.length ? '<p>✅ ลูกค้าผูก LINE กับงานนี้แล้ว (' + links.length + ' คน)</p>' : '<p>ยังไม่มีลูกค้าผูก LINE กับงานนี้</p>') +
@@ -1041,6 +1153,14 @@ function lineStaffPage_(token, rawJob, msg, jobNo, reqHint) {
 function lineStaffAction_(p) {
   if (!getUsers_()[p.token]) return page_('❌ บุ๊กมาร์กนี้ใช้ไม่ได้แล้ว', '<p>ขอลิงก์ตั้งค่าใหม่จากผู้ดูแลร้าน</p>');
   if (p.action === 'line_page') return lineStaffPage_(p.token, {}, '', p.jobNo);
+  if (p.action === 'line_trackurl') {
+    const found = findJob_(p.jobNo);
+    const u = String(p.trackUrl || '').trim();
+    if (!found) return page_('⚠️ ไม่พบงาน #' + esc_(p.jobNo), '');
+    if (u && !/^https?:\/\/\S+$/.test(u)) return lineStaffPage_(p.token, {}, '❌ ลิงก์ไม่ถูกต้อง', p.jobNo);
+    saveJob_(found.job, { trackUrl: u });
+    return lineStaffPage_(p.token, {}, u ? '✅ บันทึกลิงก์ใบงาน JoyFix แล้ว' : 'ลบลิงก์แล้ว', p.jobNo);
+  }
   if (p.action === 'line_link' || p.action === 'line_reqcancel') {
     const req = findReq_(p.reqId);
     let msg;
@@ -1108,7 +1228,7 @@ function fromParsed_(j) {
   return {
     jobNo: j.jobNo, customer: j.customer, jobType: String(j.jobType || '').replace(/\s*\(.*$/, ''),
     device: device, request: j.request, workNote: j.workNote, fee: j.fee || '', paid: !!j.paid,
-    status: j.status, receivedAt: j.receivedAt, phone: j.phone,
+    status: j.status, receivedAt: j.receivedAt, phone: j.phone, trackUrl: j.trackUrl,
   };
 }
 
@@ -1169,7 +1289,7 @@ function lineEvent_(ev) {
   }
   // ลูกค้าพิมพ์ข้อมูลมาเอง (มีเบอร์โทร): ส่งปุ่มฟอร์มที่กรอกข้อมูลจากข้อความไว้ให้แล้ว ไม่ให้งานตกหล่น
   const phone = findPhone_(text);
-  if (phone) {
+  if (phone || findSn_(text)) {
     return lineReply_(ev.replyToken, [inviteFlex_(userId, { phone: phone, text: text },
       'ได้รับข้อมูลแล้วครับ 🙏 กดปุ่มด้านล่างเพื่อตรวจรายละเอียดแล้วกดส่ง ระบบจะเปิดงานซ่อมและส่งใบแจ้งซ่อมให้ทันทีครับ')]);
   }
@@ -1218,6 +1338,7 @@ function textMsg_(text) {
 
 /** ใบงานแบบการ์ด (Flex Message) */
 function jobFlex_(job) {
+  if (job.trackUrl) return joyfixLinkFlex_(job);
   const done = !!job.doneAt;
   const status = done ? LINE_CONFIG.doneStatus : (job.status || 'รับงานแล้ว');
   const row = (k, v) => v ? {
@@ -1257,6 +1378,77 @@ function jobFlex_(job) {
       footer: refreshFooter_(),
     },
   };
+}
+
+/** การ์ดงานที่มีลิงก์ของ JoyFix: ข้อมูลใบงานและสถานะให้ JoyFix แสดงเอง (เรียลไทม์) */
+function joyfixLinkFlex_(job) {
+  const done = !!job.doneAt;
+  const shop = (lineInfo_() || {}).displayName || 'ร้าน';
+  return {
+    type: 'flex', altText: 'ใบงาน #' + job.jobNo + ' กดเพื่อดูสถานะงาน',
+    contents: {
+      type: 'bubble',
+      header: {
+        type: 'box', layout: 'vertical', backgroundColor: done ? '#06C755' : '#1A73E8', contents: [
+          { type: 'text', text: shop, size: 'xs', color: '#FFFFFF' },
+          { type: 'text', text: 'ใบงาน #' + job.jobNo, size: 'xl', weight: 'bold', color: '#FFFFFF' },
+        ],
+      },
+      body: {
+        type: 'box', layout: 'vertical', spacing: 'sm', contents: [
+          done ? { type: 'text', text: '✅ ' + LINE_CONFIG.doneStatus, weight: 'bold', color: '#06C755', wrap: true } : null,
+          { type: 'text', text: [job.jobType, job.device].filter(Boolean).join(' · ') || 'งานซ่อม', size: 'sm', wrap: true },
+          { type: 'text', text: 'กดปุ่มด้านล่างเพื่อดูใบงานและสถานะล่าสุดจากระบบของร้าน', size: 'xs', color: '#888888', wrap: true },
+        ].filter(Boolean),
+      },
+      footer: {
+        type: 'box', layout: 'vertical', contents: [{
+          type: 'button', style: 'primary', color: '#1A73E8',
+          action: { type: 'uri', label: '📄 ดูใบงาน / สถานะงาน', uri: job.trackUrl },
+        }],
+      },
+    },
+  };
+}
+
+/** ส่วนลิงก์ใบงาน JoyFix บนหน้าพนักงาน */
+function trackUrlSection_(token, job) {
+  return '<form method="post" action="' + appUrl_() + '" target="_top" style="background:#f6f8fb;padding:8px;border-radius:8px">' +
+    '<input type="hidden" name="token" value="' + esc_(token) + '"><input type="hidden" name="action" value="line_trackurl">' +
+    '<input type="hidden" name="jobNo" value="' + esc_(job.jobNo) + '">' +
+    '🔗 ลิงก์ใบงาน JoyFix ที่ส่งให้ลูกค้า: ' + (job.trackUrl ? '<a href="' + esc_(job.trackUrl) + '" target="_blank">เปิดดู</a> ✅'
+      : '<b style="color:#a00">ไม่พบในหน้านี้</b>') +
+    '<br><input name="trackUrl" value="' + esc_(job.trackUrl || '') + '" placeholder="วางลิงก์ติดตามงานจาก JoyFix" style="width:70%"> ' +
+    '<button>บันทึก</button></form>';
+}
+
+/**
+ * หาลิงก์ใบงาน/ติดตามสถานะของ JoyFix
+ *   1. แม่แบบที่ผู้ดูแลตั้ง ({no} = เลขที่งาน)  2. ลิงก์ที่พนักงานวางเองไว้แล้ว
+ *   3. ลิงก์ในหน้ารายละเอียดงาน (รวมลิงก์ใน QR) ที่มีเลขที่งาน หรือคำว่า track/status/ติดตาม
+ */
+function pickTrackUrl_(jobNo, linksJson, pageUrl) {
+  const tpl = PropertiesService.getScriptProperties().getProperty('trackTpl');
+  if (tpl) return tpl.replace(/\{no\}/g, encodeURIComponent(jobNo));
+  const found = findJob_(jobNo);
+  if (found && found.job.trackUrl) return found.job.trackUrl;
+  let links = [];
+  try { links = JSON.parse(linksJson || '[]'); } catch (e) { links = []; }
+  const page = String(pageUrl || '').split('#')[0];
+  let best = '', bestScore = 0;
+  links.map(String).forEach(raw => {
+    let u = raw.trim();
+    // รูป QR (เช่น api.qrserver.com/?data=..., chart.googleapis.com/?chl=...): ใช้ลิงก์ที่อยู่ข้างใน
+    const q = u.match(/[?&](?:data|chl|text|url)=([^&]+)/);
+    if (/qr|chart\.googleapis/i.test(u) && q) { try { u = decodeURIComponent(q[1]); } catch (e) {} }
+    if (!/^https?:\/\/[^\s"'<>]+$/i.test(u) || /script\.google|googleusercontent|line\.me/i.test(u) || u.split('#')[0] === page) return;
+    let score = 0;
+    if (new RegExp('(^|\\D)' + escapeRe_(jobNo) + '(\\D|$)').test(u)) score += 2;
+    if (/track|status|follow|tracking|check|ติดตาม|สถานะ/i.test(decodeURI(u))) score += 2;
+    if (/\.(png|jpe?g|gif|css|js)(\?|$)/i.test(u)) score -= 3;
+    if (score > bestScore) { best = u; bestScore = score; }
+  });
+  return bestScore >= 2 ? best : '';
 }
 
 /** ปุ่ม "ดูสถานะล่าสุด" ใต้การ์ด = ส่งคำว่า ติดตามงาน (ระบบตอบกลับ ฟรี) */
@@ -1392,7 +1584,9 @@ function requestFormPage_(p, error, values) {
         const o = JSON.parse(pf);
         if (o.phone) v.phone = o.phone;
         if (o.text) {
-          const rest = String(o.text).replace(/(?:\+?66|0)[\d\s.\-]{8,12}\d/g, ' ').replace(/[ \t]+/g, ' ').trim();
+          v.sn = findSn_(o.text);
+          const rest = String(o.text).replace(/(?:\+?66|0)[\d\s.\-]{8,12}\d/g, ' ').replace(SN_RE, ' ')
+            .replace(/[ \t]+/g, ' ').trim();
           v.symptom = rest.slice(0, 500);
         }
       } catch (e) {}
@@ -1417,6 +1611,8 @@ function requestFormPage_(p, error, values) {
     inp('name', 'ชื่อ-นามสกุล <span class="req">*</span>', 'required maxlength="100" autocomplete="name"') +
     inp('phone', 'เบอร์โทร <span class="req">*</span>', 'required type="tel" inputmode="tel" maxlength="20" autocomplete="tel"') +
     inp('device', 'อุปกรณ์ / ยี่ห้อ / รุ่น <span class="opt">เช่น ปริ้นเตอร์ Epson L3110</span>', 'maxlength="150"') +
+    inp('sn', 'SN (Serial Number) ของเครื่อง <span class="opt">(ถ้ามี ดูที่สติกเกอร์ใต้/หลังเครื่อง)</span>',
+      'maxlength="60" autocapitalize="characters" style="text-transform:uppercase"') +
     '<label>อาการ / สิ่งที่ต้องการให้ร้านทำ <span class="req">*</span><textarea name="symptom" rows="4" required ' +
       'maxlength="1000">' + esc_(v.symptom || '') + '</textarea></label>' +
     '<label>รูปแบบบริการ</label>' + services.map((s, i) =>
@@ -1439,6 +1635,7 @@ function requestSubmit_(p) {
   const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
   const v = {
     name: clip(p.name, 100), phone: phoneDigits_(p.phone), device: clip(p.device, 150),
+    sn: clip(p.sn, 60).toUpperCase(),
     symptom: String(p.symptom || '').trim().slice(0, 1000), service: clip(p.service, 60),
     address: clip(p.address, 300), when: clip(p.when, 100), note: clip(p.note, 300),
   };
@@ -1531,6 +1728,7 @@ function reqFlex_(req) {
           row('ลูกค้า', req.name),
           row('เบอร์โทร', fmtPhone_(req.phone)),
           row('อุปกรณ์', req.device),
+          row('SN', req.sn),
           row('อาการ', req.symptom),
           row('บริการ', req.service),
           row('ที่อยู่', req.address),
@@ -1564,6 +1762,7 @@ function registerStaff_(userId, code) {
 
 function reqSummary_(req) {
   return ['ชื่อ: ' + req.name, 'เบอร์: ' + fmtPhone_(req.phone), req.device ? 'อุปกรณ์: ' + req.device : '',
+    req.sn ? 'SN: ' + req.sn : '',
     'อาการ: ' + req.symptom, 'บริการ: ' + req.service, req.address ? 'ที่อยู่: ' + req.address : '',
     req.when ? 'สะดวก: ' + req.when : '', req.note ? 'หมายเหตุ: ' + req.note : '', 'แจ้งเมื่อ: ' + req.at]
     .filter(Boolean).join('\n');
@@ -1631,6 +1830,13 @@ function autoLinkReq_(job, reqHint) {
   return req ? linkReq_(req, job) : null;
 }
 
+/** ข้อความรับงาน: มีลิงก์ใบงาน JoyFix = ส่งลิงก์ของ JoyFix / ไม่มี = ใบงานของระบบ */
+function acceptMessages_(job, req) {
+  const link = job.trackUrl ? LINE_CONFIG.linkText.replace('{url}', job.trackUrl) : LINE_CONFIG.noLinkText;
+  const text = LINE_CONFIG.acceptMessage.replace('{no}', job.jobNo).replace('{req}', req.id).replace('{link}', link);
+  return [textMsg_(text), jobFlex_(job)];
+}
+
 function linkReq_(req, job) {
   req.status = REQ_STATUS.accepted;
   req.jobNo = job.jobNo;
@@ -1649,9 +1855,9 @@ function linkReq_(req, job) {
   if (LINE_CONFIG.pushOnAccept) {
     const quota = lineQuota_();
     if (quota && quota.remaining >= 1) {
-      const text = LINE_CONFIG.acceptMessage.replace('{no}', job.jobNo).replace('{req}', req.id);
-      const r = lineApi_('post', '/v2/bot/message/push', { to: req.userId, messages: [textMsg_(text), jobFlex_(job)] });
-      msg += r.code === 200 ? ' — ส่งเลขที่งานให้ลูกค้าทาง LINE แล้ว ✅'
+      const r = lineApi_('post', '/v2/bot/message/push', { to: req.userId, messages: acceptMessages_(job, req) });
+      msg += r.code === 200 ? ' — ส่งเลขที่งาน' + (job.trackUrl ? ' + ลิงก์ใบงาน JoyFix' : '') + 'ให้ลูกค้าทาง LINE แล้ว ✅' +
+        (job.trackUrl ? '' : '<br>⚠️ ไม่พบลิงก์ใบงานของ JoyFix ในหน้านี้ ลูกค้าได้ใบงานของระบบแทน (ตั้งลิงก์ได้ด้านล่าง)')
         : ' — ส่ง LINE ไม่สำเร็จ (' + r.code + ') ลูกค้ากด "ติดตามงาน" ยังเห็นเลขที่งาน';
     } else {
       msg += ' — โควตาข้อความเดือนนี้หมด ไม่ได้ส่ง ลูกค้ากด "ติดตามงาน" จะเห็นเลขที่งานเอง (ฟรี)';
@@ -1765,9 +1971,14 @@ function pendingJsonp_(p) {
   if (!/^[A-Za-z_$][\w$]{0,40}$/.test(cb)) return ContentService.createTextOutput('');
   let data = { items: [] };
   if (!getUsers_()[p.pending]) data = { error: 'token' };
-  else {
+  else if (p.reqId) {
+    const r = findReq_(p.reqId);
+    const j = r && r.jobNo ? (findJob_(r.jobNo) || {}).job : null;
+    data = { req: r ? { id: r.id, status: r.status, jobNo: r.jobNo, linked: r.status === REQ_STATUS.accepted,
+      trackUrl: j ? j.trackUrl : '' } : null };
+  } else {
     data.items = pendingReqs_().slice(0, 20).map(r => ({
-      id: r.id, name: r.name, phone: r.phone, address: r.address, device: r.device, symptom: r.symptom,
+      id: r.id, name: r.name, phone: r.phone, address: r.address, device: r.device, sn: r.sn, symptom: r.symptom,
       service: r.service, at: r.at,
       extra: ['แจ้งซ่อมทาง LINE #' + r.id, r.service, r.when ? 'สะดวก ' + r.when : '', r.note].filter(Boolean).join(' / '),
     }));
@@ -1785,6 +1996,14 @@ function phoneDigits_(s) {
   let d = String(s || '').replace(/[^\d+]/g, '');
   if (/^\+?66/.test(d)) d = '0' + d.replace(/^\+?66/, '');
   return d.replace(/\D/g, '');
+}
+
+// SN: ABC123 / S/N ABC123 / Serial No. ABC123 / เลขเครื่อง ABC123
+const SN_RE = /(?:\bS\s*\/?\s*N|Serial(?:\s*(?:No\.?|Number))?|เลขเครื่อง|หมายเลขเครื่อง)\s*[:：.#]?\s*([A-Za-z0-9][A-Za-z0-9\-\/]{3,39})/i;
+
+function findSn_(text) {
+  const m = String(text || '').match(SN_RE);
+  return m ? m[1].toUpperCase() : '';
 }
 
 function findPhone_(text) {

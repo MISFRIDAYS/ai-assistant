@@ -196,3 +196,56 @@ test('บุ๊กมาร์กรวมเป็นบรรทัดเด�
   assert.ok(bm.startsWith('javascript:'));
   assert.doesNotThrow(() => new Function(bm.slice('javascript:'.length)));
 });
+
+test('SN: กรอกในฟอร์ม / พิมพ์ SN: ในแชท → ขึ้นในใบแจ้งซ่อม และส่งให้บุ๊กมาร์กกรอก', () => {
+  const env = setup();
+  const [m] = webhook(env, [msg('SN: x7kq12345 เปิดไม่ติด')]);
+  const q = new URLSearchParams(m[0].contents.footer.contents[0].action.uri.split('?')[1]);
+  const page = env.g('doGet')({ parameter: { req: q.get('req'), pf: q.get('pf') } });
+  assert.match(page.html, /name="sn" value="X7KQ12345"/);
+  assert.match(page.html, /เปิดไม่ติด/);
+  assert.doesNotMatch(page.html, /textarea[^>]*>[^<]*X7KQ/);
+  submitForm(env, { name: 'เอ', phone: '0812345678', symptom: 'จอดับ', sn: 'abc-999' });
+  assert.strictEqual(env.g('findReq_')('R1').sn, 'ABC-999');
+  const items = JSON.parse(env.g('doGet')({ parameter: { pending: 'staff1', cb: 'c' } }).text.replace(/^c\(|\);$/g, '')).items;
+  assert.strictEqual(items[0].sn, 'ABC-999');
+  const card = env.g('reqFlex_')(env.g('findReq_')('R1'));
+  assert.ok(JSON.stringify(card).includes('ABC-999'));
+});
+
+test('รับงานแล้วส่งลิงก์ใบงานของ JoyFix (อ่านจากหน้างาน) + การ์ดมีปุ่มเปิดลิงก์ JoyFix', () => {
+  const env = setup();
+  submitForm(env, { name: 'สมชาย', phone: '0812345678', symptom: 'กระดาษติด' });
+  env.fetches.length = 0;
+  const links = JSON.stringify(['https://joyfix.example/app/index.php', 'https://joyfix.example/logo.png',
+    'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' + encodeURIComponent('https://joyfix.example/t/13458?k=ab')]);
+  const page = env.g('doPost')({ parameter: { token: 'staff1', text: DETAIL('13458', '0812345678', 'รอซ่อม'),
+    links, page: 'https://joyfix.example/app/index.php', bg: '1' } });
+  assert.strictEqual(page.html.includes('<h2>OK</h2>'), true, 'โหมดเบื้องหลังตอบสั้น');
+  const push = env.fetches.find(f => f.url.endsWith('/push'));
+  assert.match(push.body.messages[0].text, /https:\/\/joyfix\.example\/t\/13458\?k=ab/);
+  const btn = push.body.messages[1].contents.footer.contents[0].action;
+  assert.strictEqual(btn.uri, 'https://joyfix.example/t/13458?k=ab');
+  // บุ๊กมาร์กถามสถานะคำขอ
+  const st = JSON.parse(env.g('doGet')({ parameter: { pending: 'staff1', cb: 'c', reqId: 'R1' } }).text.replace(/^c\(|\);$/g, ''));
+  assert.deepStrictEqual([st.req.linked, st.req.jobNo, st.req.trackUrl], [true, '13458', 'https://joyfix.example/t/13458?k=ab']);
+  // ติดตามงาน = การ์ดลิงก์ JoyFix
+  const [t] = webhook(env, [msg('ติดตามงาน')]);
+  assert.strictEqual(t[0].contents.footer.contents[0].action.uri, 'https://joyfix.example/t/13458?k=ab');
+});
+
+test('ลิงก์ JoyFix: แม่แบบ {no} จากผู้ดูแล / พนักงานวางเอง / ไม่มีลิงก์ = ใบงานของระบบ', () => {
+  const env = setup();
+  const pick = env.g('pickTrackUrl_');
+  assert.strictEqual(pick('100', JSON.stringify(['https://joyfix.example/app/', 'https://x.example/style.css'])), '');
+  env.props.trackTpl = 'https://joyfix.example/track?job={no}';
+  assert.strictEqual(pick('100', '[]'), 'https://joyfix.example/track?job=100');
+  delete env.props.trackTpl;
+  env.g('doPost')({ parameter: { token: 'staff1', text: DETAIL('200', '0800000000', 'รอซ่อม') } });
+  const saved = env.g('doPost')({ parameter: { token: 'staff1', action: 'line_trackurl', jobNo: '200', trackUrl: 'https://joyfix.example/s/200' } });
+  assert.match(saved.html, /บันทึกลิงก์ใบงาน JoyFix แล้ว/);
+  assert.strictEqual(env.g('findJob_')('200').job.trackUrl, 'https://joyfix.example/s/200');
+  assert.match(env.g('doPost')({ parameter: { token: 'staff1', action: 'line_trackurl', jobNo: '200', trackUrl: 'javascript:alert(1)' } }).html, /ลิงก์ไม่ถูกต้อง/);
+  const noLink = env.g('jobFlex_')({ jobNo: '300', status: 'รอซ่อม' });
+  assert.strictEqual(noLink.altText, 'ใบงาน #300 สถานะ: รอซ่อม');
+});
