@@ -73,14 +73,14 @@ test('JoyFix: กล่องอยู่ในเอกสารใน iframe �
   assert.strictEqual(await f.evaluate(() => document.getElementById('jfp-text').innerText), '1. เปลี่ยนลูกยางดึงกระดาษ\n2. ล้างหัวพิมพ์');
 
   // ลากย้าย 10 มม. ลง, ขยายกว้าง -20 มม. สูง +10 มม.
-  const c0 = await f.evaluate(() => JSON.parse(localStorage.joyfixPrintBox3 || 'null'));
+  const c0 = await f.evaluate(() => JSON.parse(localStorage.joyfixPrintBox4 || 'null'));
   const s0 = await f.$eval('#jfp-box', e => { const t = e.querySelector('#jfp-text');
-    return [parseFloat(e.style.top), parseFloat(t.style.width), parseFloat(t.style.height)]; });
+    return [parseFloat(e.style.top), parseFloat(t.style.width), Math.round(t.offsetHeight / (96 / 25.4) * 2) / 2]; });
   assert.strictEqual(c0, null);
   await dragBy(p, '#jfp-move', f, 0, 10 * MM);
   await dragBy(p, '#jfp-grip', f, -20 * MM, 10 * MM);
   await f.click('#jfp-bar button:has-text("A+")');
-  const cfg = await f.evaluate(() => JSON.parse(localStorage.joyfixPrintBox3));
+  const cfg = await f.evaluate(() => JSON.parse(localStorage.joyfixPrintBox4));
   assert.ok(Math.abs(cfg.top - (s0[0] + 10)) <= 0.5, JSON.stringify([s0, cfg]));
   assert.ok(Math.abs(cfg.width - (s0[1] - 20)) <= 0.5 && Math.abs(cfg.height - (s0[2] + 10)) <= 0.5, JSON.stringify([s0, cfg]));
   assert.strictEqual(cfg.size, 13);
@@ -234,7 +234,7 @@ test('ไม่ได้เลือกแถวงาน: แถบบอกว
   const ctx = await browser.newContext();
   const { p } = await open(ctx, { '/repair': LIST_BTN.replace(' x-grid-row-selected', ''), '/preview': PREVIEW });
   await run(p);
-  assert.match(await frame(p).textContent('#jfp-bar'), /v7[\s\S]*ไม่รู้เลขที่งาน/);
+  assert.match(await frame(p).textContent('#jfp-bar'), /v8[\s\S]*ไม่รู้เลขที่งาน/);
   await ctx.close();
 });
 
@@ -258,7 +258,7 @@ test('หน้าแบบที่ผู้ใช้เจอ: รายกา
   assert.deepStrictEqual(alerts, []);
   const f = frame(p);
   assert.strictEqual(await f.locator('#jfp-box').count(), 1);
-  assert.match(await f.textContent('#jfp-bar'), /v7 #13503/);
+  assert.match(await f.textContent('#jfp-bar'), /v8 #13503/);
   await f.waitForFunction(() => document.getElementById('jfp-text').innerText.trim() !== '', null, { timeout: 8000 });
   await ctx.close();
 });
@@ -278,7 +278,7 @@ test('ไม่เจอเอกสาร: ข้อความบอกว่
   const ctx = await browser.newContext();
   const { p, alerts } = await open(ctx, { '/repair': '<p>หน้าว่าง ๆ</p>' });
   await run(p);
-  assert.match(alerts[0], /v7: ไม่เจอเอกสาร.*ชั้น0:/);
+  assert.match(alerts[0], /v8: ไม่เจอเอกสาร.*ชั้น0:/);
   await ctx.close();
 });
 
@@ -312,5 +312,31 @@ test('รูปแบบเหมือนใบจาก Word: หัวข้�
   assert.deepStrictEqual(st, ['700', 'underline']);
   await p.emulateMedia({ media: 'print' });
   assert.strictEqual(await f.isVisible('#jfp-head'), true);
+  await ctx.close();
+});
+
+test('อัตโนมัติ: กล่องกึ่งกลางใต้เอกสาร ตอนพิมพ์อยู่ล่างกลางกระดาษ ไม่ต้องลาก และตัดหมายเหตุการออกบิลทิ้ง', async () => {
+  const ctx = await browser.newContext();
+  const panel = `<div style="height:200px;overflow:auto"><div>หมายเลขงาน ITMXX #13503</div>
+    <div><b>หมายเหตุการทำงาน:</b> 1.ลง Office ใหม่ 2.Backupข้อมูลลูกค้า 7.สามารถเปิดใช้งานโปรแกรม Microsoft Office 2021 Pro Plus หมายเหตุการออกบิล: Microsoft Office 2021 Pro Plus Key For PC NFR9B-XXXX</div></div>`;
+  const page = LIST_BTN.replace('<div id="win"', panel + '<div id="win"');
+  const { p } = await open(ctx, { '/repair': page, '/preview': PREVIEW });
+  await run(p);
+  const f = frame(p);
+  await f.waitForFunction(() => document.getElementById('jfp-text').innerText.trim() !== '', null, { timeout: 8000 });
+  const t = await f.evaluate(() => document.getElementById('jfp-text').innerText);
+  assert.match(t, /^1\.ลง Office ใหม่ 2\.Backupข้อมูลลูกค้า 7\.สามารถเปิดใช้งานโปรแกรม Microsoft Office 2021 Pro Plus$/);
+
+  // บนจอ: กึ่งกลางของเอกสาร อยู่ใต้เอกสาร
+  const pos = await f.evaluate(() => {
+    const b = document.getElementById('jfp-box').getBoundingClientRect(), s = document.getElementById('jfp-box').parentElement.getBoundingClientRect();
+    return { l: Math.round(b.left - s.left), r: Math.round(s.right - b.right), below: b.top >= s.top + document.getElementById('jfp-box').parentElement.offsetHeight - 2 };
+  });
+  assert.ok(Math.abs(pos.l - pos.r) <= 2 && pos.below, JSON.stringify(pos));
+
+  // ตอนพิมพ์: ติดล่างกลางของกระดาษ
+  await p.emulateMedia({ media: 'print' });
+  const pr = await f.$eval('#jfp-box', e => { const c = getComputedStyle(e); return [c.position, c.bottom, c.marginLeft === c.marginRight]; });
+  assert.deepStrictEqual(pr, ['fixed', '30.2362px', true]);
   await ctx.close();
 });

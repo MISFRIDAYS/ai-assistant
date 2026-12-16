@@ -55,7 +55,7 @@
 <script id="src">
 function joyfixPrint() {
   try {
-  var KEY = 'joyfixPrintBox3', TEXTS = 'joyfixPrintTexts3';
+  var KEY = 'joyfixPrintBox4', TEXTS = 'joyfixPrintTexts3';
   var DEF = { left: 5, top: 150, width: 170, height: 50, size: 12 };
   var PX = 96 / 25.4; /* px ต่อ 1 มม. */
 
@@ -124,7 +124,7 @@ function joyfixPrint() {
     }
   }
   if (!sheet) {
-    var msg = 'พิมพ์ปิดงาน v7: ไม่เจอเอกสารในหน้านี้ (' + docs.map(function (x) {
+    var msg = 'พิมพ์ปิดงาน v8: ไม่เจอเอกสารในหน้านี้ (' + docs.map(function (x) {
       var t = (x.d.body && x.d.body.innerText) || '';
       return 'ชั้น' + x.depth + ':' + t.length + (/ราคาสุทธิ/.test(t) ? '✓' : '') + (/ราคา/.test(t) ? 'r' : '');
     }).join(' ');
@@ -150,6 +150,8 @@ function joyfixPrint() {
     return d;
   }
   var cfg = load(KEY, null) || defaults();
+  if (cfg.mode !== 'manual') cfg.mode = 'auto';
+  var sheetH = sheet.offsetHeight / PX; /* ความสูงเอกสาร (ก่อนใส่กล่อง) */
   for (var k in DEF) if (typeof cfg[k] !== 'number' || !isFinite(cfg[k])) cfg[k] = DEF[k];
 
   /* เลขที่งาน: จากเอกสาร หรือแถวที่เลือกในรายการงานของ JoyFix (เอกสารบางแบบไม่มีเลขงาน) */
@@ -192,7 +194,9 @@ function joyfixPrint() {
     '@media print{.jfp-ui{display:none!important}' +
       '#jfp-box,#jfp-box *{visibility:visible!important}#jfp-box{display:block!important}' +
       '#jfp-text{outline:none!important;background:transparent!important;overflow:visible!important}' +
-      '#jfp-text:empty:before{content:none}}';
+      '#jfp-text:empty:before{content:none}' +
+      /* อัตโนมัติ: ล่างกลางของกระดาษ */
+      '#jfp-box.jfp-auto{position:fixed!important;top:auto!important;bottom:8mm!important;left:0!important;right:0!important;margin:0 auto!important}}';
   (doc.head || doc.body).appendChild(css);
 
   function el(tag, id, cls, txt) {
@@ -222,15 +226,35 @@ function joyfixPrint() {
 
   var bar = el('div', 'jfp-bar', 'jfp-ui');
   var sizeLbl;
+  /* อัตโนมัติ (ค่าเริ่มต้น): กว้างเกือบเท่าเอกสาร จัดกึ่งกลาง สูงตามข้อความ
+     บนจอแสดงใต้เอกสาร / ตอนพิมพ์ไปอยู่ล่างกลางของกระดาษ (ถ้าเอกสารยาวจนชน = ต่อใต้เอกสาร)
+     ลากหรือขยายเอง = เปลี่ยนเป็นวางเอง จำตำแหน่งไว้ กด "⬇ ล่างกลาง" เพื่อกลับเป็นอัตโนมัติ */
+  function autoBox() {
+    var sw = sheet.offsetWidth / PX;
+    var w = Math.round(Math.min(180, Math.max(60, sw - 10)));
+    return { left: Math.round((sw - w) / 2), top: Math.round(sheetH + 8), width: w };
+  }
   function place() {
-    box.style.left = cfg.left + 'mm';
-    box.style.top = cfg.top + 'mm';
-    text.style.width = cfg.width + 'mm';
-    text.style.height = cfg.height + 'mm';
+    var a = cfg.mode === 'auto' ? autoBox() : cfg;
+    box.style.left = a.left + 'mm';
+    box.style.top = a.top + 'mm';
+    box.style.width = a.width + 'mm';
+    text.style.width = a.width + 'mm';
+    text.style.height = cfg.mode === 'auto' ? 'auto' : cfg.height + 'mm';
+    text.style.minHeight = cfg.mode === 'auto' ? '12mm' : '';
     text.style.fontSize = cfg.size + 'pt';
     head.style.fontSize = cfg.size + 'pt';
-    head.style.width = cfg.width + 'mm';
+    head.style.width = a.width + 'mm';
     sizeLbl.textContent = cfg.size + 'pt';
+    var fits = sheetH + box.offsetHeight / PX + 12 < 265;
+    box.classList.toggle('jfp-auto', cfg.mode === 'auto' && fits);
+  }
+  function toManual() {
+    if (cfg.mode !== 'auto') return;
+    var a = autoBox();
+    cfg.left = a.left; cfg.top = a.top; cfg.width = a.width;
+    cfg.height = Math.round(text.offsetHeight / PX * 2) / 2;
+    cfg.mode = 'manual';
   }
   function btn(label, fn, cls) {
     var b = el('button', '', cls, label);
@@ -239,7 +263,7 @@ function joyfixPrint() {
     bar.appendChild(b);
     return b;
   }
-  bar.appendChild(el('b', '', '', '🖨️ พิมพ์ปิดงาน v7' + (jobNo ? ' #' + jobNo : '')));
+  bar.appendChild(el('b', '', '', '🖨️ พิมพ์ปิดงาน v8' + (jobNo ? ' #' + jobNo : '')));
   btn('⤓ ดึงจาก JoyFix', function () {
     if (text.innerText.trim() && !confirm('แทนที่ข้อความในกล่องด้วย "หมายเหตุการทำงาน" จาก JoyFix?')) return;
     fetchNote(true);
@@ -251,8 +275,8 @@ function joyfixPrint() {
   btn('ล้าง', function () {
     if (!text.innerText.trim() || confirm('ลบข้อความในกล่อง?')) { text.innerText = ''; keep(); text.focus(); }
   });
-  btn('↺ ที่เดิม', function () {
-    var s = cfg.size; cfg = defaults(); cfg.size = s; place(); save(KEY, cfg);
+  btn('⬇ ล่างกลาง', function () {
+    cfg.mode = 'auto'; place(); save(KEY, cfg);
     box.scrollIntoView({ block: 'center' });
   });
   btn('🖨️ พิมพ์', function () {
@@ -284,11 +308,13 @@ function joyfixPrint() {
     save(TEXTS, texts);
   }
   text.addEventListener('input', keep);
+  text.addEventListener('input', function () { if (cfg.mode === 'auto') place(); });
 
   /* ลากด้วยนิ้วหรือเมาส์: แถบเขียว = ย้าย, วงกลมมุมขวาล่าง = ขยาย/ย่อ */
   function drag(handle, fn) {
     handle.addEventListener('pointerdown', function (e) {
       e.preventDefault();
+      toManual();
       var sx = e.clientX, sy = e.clientY, start = { left: cfg.left, top: cfg.top, width: cfg.width, height: cfg.height };
       try { handle.setPointerCapture(e.pointerId); } catch (x) { }
       function half(v) { return Math.round(v * 2) / 2; }
@@ -400,7 +426,8 @@ function joyfixPrint() {
   function fill(r, force) {
     if (!r.v) { say('⚠️ "' + NOTE + '" ของงานนี้ว่าง พิมพ์เองในกล่องได้'); return; }
     /* เรียงต่อกันเป็นย่อหน้าเดียว (ไม่ขึ้นบรรทัดใหม่ทีละข้อ) */
-    if (force || !text.innerText.trim()) { text.innerText = r.v.replace(/\s*\n\s*/g, ' '); keep(); }
+    var v = r.v.split(/\s*หมายเหตุ[^\s:：]{0,20}\s*[:：]/)[0];
+    if (force || !text.innerText.trim()) { text.innerText = v.replace(/\s*\n\s*/g, ' ').trim(); keep(); place(); }
     say('✅ ดึง "' + NOTE + '" จาก JoyFix แล้ว ตรวจ/แก้ในกล่องได้');
   }
   function fetchNote(force) {
