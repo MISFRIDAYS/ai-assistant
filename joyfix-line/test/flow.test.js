@@ -295,3 +295,19 @@ test('เชื่อม LINE ด้วย Channel ID + ความลับแ
   env.g('lineApi_')('get', '/v2/bot/info');
   assert.strictEqual(issued, before, 'ใช้ token เดิมจาก cache ไม่ขอใหม่ทุกครั้ง');
 });
+
+test('หน้าผู้ดูแลบอกว่าได้รับข้อความจาก LINE ล่าสุดเมื่อไร และตอบกลับสำเร็จไหม', () => {
+  let replyCode = 400;
+  const env = setup((url) => {
+    if (url.endsWith('/v2/bot/info')) return { code: 200, body: { basicId: '@shop', displayName: 'ร้าน' } };
+    if (url.endsWith('/reply')) return { code: replyCode, body: replyCode === 200 ? {} : { message: 'A message (messages[0]) in the request body is invalid' } };
+    return { code: 200, body: {} };
+  });
+  const key = env.g('adminKey_')();
+  assert.match(env.g('doGet')({ parameter: { admin: key } }).html, /ยังไม่เคยได้รับข้อความจาก LINE/);
+  webhook(env, [msg('แจ้งซ่อม')]);
+  assert.match(env.g('doGet')({ parameter: { admin: key } }).html, /message:text[\s\S]*❌ 400 A message/);
+  replyCode = 200;
+  webhook(env, [msg('แจ้งซ่อม')]);
+  assert.match(env.g('doGet')({ parameter: { admin: key } }).html, /ตอบกลับ: ✅ สำเร็จ/);
+});

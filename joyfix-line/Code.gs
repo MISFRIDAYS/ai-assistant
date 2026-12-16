@@ -225,7 +225,8 @@ function lineAdminSection_(form) {
       'ความลับแชนแนล <input name="channelSecret" type="password" size="24"></p>', 'บันทึก') +
     '<details><summary>หรือใช้ Channel access token (long-lived) จาก LINE Developers</summary>' +
     form('line_token', '<p><input name="lineToken" type="password" size="28"></p>', 'บันทึก token') + '</details>' +
-    '<p>Webhook URL (วางใน LINE Developers → Messaging API → Webhook URL):</p>' +
+    webhookStatus_() +
+    '<p>Webhook URL (วางใน LINE OA Manager → ตั้งค่า → Messaging API → ลิงก์ Webhook):</p>' +
     '<input value="' + esc_(lineWebhookUrl_()) + '" readonly onclick="this.select()" size="40"> ' +
     '<button onclick="copy(this.previousElementSibling)">คัดลอก</button>' +
     (info ? '<p><a href="' + lineDb_().getUrl() + '" target="_blank">📊 เปิด Google Sheet ข้อมูลงานและลูกค้า LINE</a></p>' +
@@ -1351,10 +1352,35 @@ function qrScript_(url) {
 function lineWebhook_(e) {
   let body = {};
   try { body = JSON.parse(e.postData.contents || '{}'); } catch (err) { body = {}; }
+  const log = { at: now_(), events: (body.events || []).map(ev => ev.type + (ev.message ? ':' + ev.message.type : '')), errors: [] };
+  LAST_REPLY_ = null;
   (body.events || []).forEach(ev => {
-    try { lineEvent_(ev); } catch (err) { console.error(err); }
+    try { lineEvent_(ev); } catch (err) { console.error(err); log.errors.push(String(err && err.message || err)); }
   });
+  log.reply = LAST_REPLY_;
+  // เก็บไว้แสดงในหน้าผู้ดูแล (ใช้หาสาเหตุเวลาระบบไม่ตอบ) ไม่เก็บข้อความของลูกค้า
+  try { PropertiesService.getScriptProperties().setProperty('lastWebhook', JSON.stringify(log).slice(0, 2000)); } catch (e) {}
   return ContentService.createTextOutput('OK');
+}
+
+let LAST_REPLY_ = null;
+
+/** ส่วน "ข้อความจาก LINE ล่าสุด" ในหน้าผู้ดูแล */
+function webhookStatus_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('lastWebhook');
+  if (!raw) {
+    return '<p style="background:#fff3cd;padding:8px">📭 <b>ยังไม่เคยได้รับข้อความจาก LINE</b><br>' +
+      'ถ้าทักแชทแล้วยังขึ้นแบบนี้: ① ทำให้ใช้งานได้ → จัดการ → ✏️ → ผู้ที่มีสิทธิ์เข้าถึง ต้องเป็น <b>ทุกคน</b> → เวอร์ชันใหม่ ' +
+      '② LINE OA Manager → ตั้งค่า → Messaging API → ลิงก์ Webhook ตรงกับช่องด้านล่าง → บันทึก ③ ตั้งค่าการตอบกลับ → Webhook เปิด</p>';
+  }
+  let l = {};
+  try { l = JSON.parse(raw); } catch (e) { l = {}; }
+  const r = l.reply;
+  const ok = r && r.code === 200 && !(l.errors || []).length;
+  return '<p style="background:' + (ok ? '#e8f8ee' : '#fdecea') + ';padding:8px">📨 ข้อความจาก LINE ล่าสุด: <b>' + esc_(l.at) +
+    '</b> (' + esc_((l.events || []).join(', ') || 'ไม่มีข้อความ') + ')<br>' +
+    (r ? 'ตอบกลับ: ' + (r.code === 200 ? '✅ สำเร็จ' : '❌ ' + esc_(r.code + ' ' + (r.message || ''))) : 'ระบบไม่ได้ตอบ (ข้อความที่ไม่ใช่คำสั่ง ให้พนักงานตอบเอง)') +
+    ((l.errors || []).length ? '<br>❌ ผิดพลาด: ' + esc_(l.errors.join(' / ')) : '') + '</p>';
 }
 
 function lineEvent_(ev) {
@@ -1430,7 +1456,10 @@ function trackMessages_(userId) {
 }
 
 function lineReply_(replyToken, messages) {
-  lineApi_('post', '/v2/bot/message/reply', { replyToken: replyToken, messages: messages.slice(0, 5) });
+  const r = lineApi_('post', '/v2/bot/message/reply', { replyToken: replyToken, messages: messages.slice(0, 5) });
+  LAST_REPLY_ = { code: r.code, message: r.code === 200 ? '' : String(r.json.message || '') +
+    (r.json.details ? ' ' + JSON.stringify(r.json.details).slice(0, 300) : '') };
+  if (r.code !== 200) console.error('LINE reply ' + r.code + ' ' + JSON.stringify(r.json));
 }
 
 function textMsg_(text) {
