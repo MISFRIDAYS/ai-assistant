@@ -55,7 +55,7 @@
 <script id="src">
 function joyfixPrint() {
   try {
-  var KEY = 'joyfixPrintBox3', TEXTS = 'joyfixPrintTexts';
+  var KEY = 'joyfixPrintBox3', TEXTS = 'joyfixPrintTexts2';
   var DEF = { left: 5, top: 150, width: 170, height: 50, size: 12 };
   var PX = 96 / 25.4; /* px ต่อ 1 มม. */
 
@@ -124,7 +124,7 @@ function joyfixPrint() {
     }
   }
   if (!sheet) {
-    var msg = 'พิมพ์ปิดงาน v5: ไม่เจอเอกสารในหน้านี้ (' + docs.map(function (x) {
+    var msg = 'พิมพ์ปิดงาน v6: ไม่เจอเอกสารในหน้านี้ (' + docs.map(function (x) {
       var t = (x.d.body && x.d.body.innerText) || '';
       return 'ชั้น' + x.depth + ':' + t.length + (/ราคาสุทธิ/.test(t) ? '✓' : '') + (/ราคา/.test(t) ? 'r' : '');
     }).join(' ');
@@ -231,7 +231,7 @@ function joyfixPrint() {
     bar.appendChild(b);
     return b;
   }
-  bar.appendChild(el('b', '', '', '🖨️ พิมพ์ปิดงาน v5' + (jobNo ? ' #' + jobNo : '')));
+  bar.appendChild(el('b', '', '', '🖨️ พิมพ์ปิดงาน v6' + (jobNo ? ' #' + jobNo : '')));
   btn('⤓ ดึงจาก JoyFix', function () {
     if (text.innerText.trim() && !confirm('แทนที่ข้อความในกล่องด้วย "หมายเหตุการทำงาน" จาก JoyFix?')) return;
     fetchNote(true);
@@ -329,6 +329,20 @@ function joyfixPrint() {
   function noteValue(lab) {
     var rest = own(lab).slice(NOTE.length).replace(/^\s*[:：]\s*/, '').trim();
     if (rest) return rest;
+    /* JoyFix: <b>หมายเหตุการทำงาน:</b> ข้อความ ... <b>หมายเหตุการออกบิล:</b> ...
+       อ่านข้อความที่ตามหลังป้ายในบรรทัดเดียวกัน หยุดที่ป้ายถัดไป */
+    var out = '';
+    for (var sib = lab.nextSibling; sib; sib = sib.nextSibling) {
+      if (sib.nodeType === 3) { out += sib.nodeValue; continue; }
+      if (sib.nodeType !== 1) continue;
+      var st = own(sib);
+      if (sib.tagName === 'BR') { out += '\n'; continue; }
+      if (/^(B|STRONG|LABEL|TH|DT)$/.test(sib.tagName) && /[:：]\s*$/.test(st)) break;
+      if (/^หมายเหตุ/.test(st)) break;
+      out += sib.innerText || sib.textContent || '';
+    }
+    out = out.replace(/^\s*[:：]\s*/, '').replace(/\n+$/, '').trim();
+    if (out) return out;
     var cell = lab.closest('td,th');
     if (cell) {
       for (var n = cell.nextElementSibling; n; n = n.nextElementSibling) {

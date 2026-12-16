@@ -234,7 +234,7 @@ test('ไม่ได้เลือกแถวงาน: แถบบอกว
   const ctx = await browser.newContext();
   const { p } = await open(ctx, { '/repair': LIST_BTN.replace(' x-grid-row-selected', ''), '/preview': PREVIEW });
   await run(p);
-  assert.match(await frame(p).textContent('#jfp-bar'), /v5[\s\S]*ไม่รู้เลขที่งาน/);
+  assert.match(await frame(p).textContent('#jfp-bar'), /v6[\s\S]*ไม่รู้เลขที่งาน/);
   await ctx.close();
 });
 
@@ -258,7 +258,7 @@ test('หน้าแบบที่ผู้ใช้เจอ: รายกา
   assert.deepStrictEqual(alerts, []);
   const f = frame(p);
   assert.strictEqual(await f.locator('#jfp-box').count(), 1);
-  assert.match(await f.textContent('#jfp-bar'), /v5 #13503/);
+  assert.match(await f.textContent('#jfp-bar'), /v6 #13503/);
   await f.waitForFunction(() => document.getElementById('jfp-text').innerText.trim() !== '', null, { timeout: 8000 });
   await ctx.close();
 });
@@ -278,6 +278,25 @@ test('ไม่เจอเอกสาร: ข้อความบอกว่
   const ctx = await browser.newContext();
   const { p, alerts } = await open(ctx, { '/repair': '<p>หน้าว่าง ๆ</p>' });
   await run(p);
-  assert.match(alerts[0], /v5: ไม่เจอเอกสาร.*ชั้น0:/);
+  assert.match(alerts[0], /v6: ไม่เจอเอกสาร.*ชั้น0:/);
+  await ctx.close();
+});
+
+test('หน้าจริงของ JoyFix: แผง "รายละเอียด" ใต้รายการงาน ป้ายกับข้อความอยู่บรรทัดเดียว ต่อด้วยหมายเหตุการออกบิล', async () => {
+  const ctx = await browser.newContext();
+  const panel = `<div class="x-panel" style="height:300px;overflow:auto"><div>รายละเอียด</div>
+    <table><tr><td>หมายเลขงาน</td><td>ITMXX #13503</td></tr><tr><td>ความต้องการลูกค้า</td><td>ตรวจเช็คและโทรแจ้งก่อนซ่อม</td></tr></table>
+    <table><tr><th>ลำดับ</th><th>รายการ</th></tr><tr><td>1.</td><td>ค่าบริการ</td></tr><tr><td colspan="2">ราคาสุทธิ/Total 0.00</td></tr></table>
+    <div><b>หมายเหตุการทำงาน:</b> 1.อาการเข้า window ไม่ได้ 2.ตรวจเช็คแล้วพบว่า ตัวเครื่องไม่เจอwindows ในSSD
+    7.โทรแจ้งลูกค้าเครื่องเสร็จ (เครื่องอยู่หน้าร้าน)<br><b>หมายเหตุการออกบิล:</b>ดกเกเดเกดก</div></div>`;
+  const page = LIST_BTN.replace('<div id="win"', panel + '<div id="win"');
+  const { p } = await open(ctx, { '/repair': page, '/preview': PREVIEW });
+  await run(p);
+  const f = frame(p);
+  await f.waitForFunction(() => document.getElementById('jfp-text').innerText.trim() !== '', null, { timeout: 8000 });
+  const t = await f.evaluate(() => document.getElementById('jfp-text').innerText);
+  assert.match(t, /^1\.อาการเข้า window ไม่ได้ 2\.ตรวจเช็คแล้วพบว่า[\s\S]*7\.โทรแจ้งลูกค้าเครื่องเสร็จ \(เครื่องอยู่หน้าร้าน\)$/);
+  assert.doesNotMatch(t, /ออกบิล|ดกเก/);
+  assert.strictEqual(await p.evaluate(() => window.viewClicks), 0, 'แผงรายละเอียดเปิดอยู่แล้ว ไม่ต้องกดดูข้อมูล');
   await ctx.close();
 });
