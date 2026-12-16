@@ -322,3 +322,15 @@ test('ปุ่มเมนูที่ส่งข้อความมีอ�
   webhook(env, [msg('ส่งซ่อม')]);
   assert.match(env.g('doGet')({ parameter: { admin: key } }).html, /ข้อความที่ได้รับ: <b>“ส่งซ่อม”/);
 });
+
+test('โหมด standby (ไม่มี replyToken): ส่งการ์ดแจ้งซ่อมด้วย push แทน', () => {
+  const env = setup();
+  const ev = msg('แจ้งซ่อม');
+  delete ev.replyToken; ev.mode = 'standby';
+  webhook(env, [ev]);
+  const push = env.fetches.filter(f => f.url.endsWith('/v2/bot/message/push'));
+  assert.equal(push.length, 1);
+  assert.match(JSON.stringify(push[0].body), /กรอกแบบฟอร์มแจ้งซ่อม/);
+  const key = env.g('adminKey_')();
+  assert.match(env.g('doGet')({ parameter: { admin: key } }).html, /✅ สำเร็จ \(ส่งแบบ push/);
+});

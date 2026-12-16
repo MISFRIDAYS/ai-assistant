@@ -906,6 +906,8 @@ const LINE_CONFIG = {
 
   // ลูกค้า 1 คนมีคำขอที่รอรับงานได้ไม่เกิน (กันกดส่งซ้ำ/ก่อกวน)
   maxPendingPerUser: 3,
+  // LINE ส่งมาแบบ standby (มีโมดูล/ระบบอื่นถือแชท) ตอบด้วย push แทน (ใช้โควตาข้อความ 1 ต่อครั้ง)
+  pushInStandby: true,
 };
 
 // ปุ่มบนหน้าพนักงาน (ต้องมีบุ๊กมาร์กของพนักงาน)
@@ -1393,7 +1395,7 @@ function webhookStatus_() {
   const ok = r && r.code === 200 && !(l.errors || []).length;
   return '<p style="background:' + (ok ? '#e8f8ee' : '#fdecea') + ';padding:8px">📨 ข้อความจาก LINE ล่าสุด: <b>' + esc_(l.at) +
     '</b> (' + esc_((l.events || []).join(', ') || 'ไม่มีข้อความ') + ')<br>' +
-    (r ? 'ตอบกลับ: ' + (r.code === 200 ? '✅ สำเร็จ' : '❌ ' + esc_(r.code + ' ' + (r.message || ''))) : 'ระบบไม่ได้ตอบ (ข้อความที่ไม่ใช่คำสั่ง ให้พนักงานตอบเอง)' +
+    (r ? 'ตอบกลับ: ' + (r.code === 200 ? '✅ สำเร็จ' + ((l.events || []).join().indexOf('standby') !== -1 ? ' (ส่งแบบ push ใช้โควตา 1 ข้อความ)' : '') : '❌ ' + esc_(r.code + ' ' + (r.message || ''))) : 'ระบบไม่ได้ตอบ (ข้อความที่ไม่ใช่คำสั่ง ให้พนักงานตอบเอง)' +
       (l.text ? '<br>ข้อความที่ได้รับ: <b>“' + esc_(l.text) + '”</b> ถ้านี่คือข้อความจากปุ่มเมนู ให้แก้ปุ่มในริชเมนูเป็นข้อความ <b>แจ้งซ่อม</b> หรือ <b>ติดตามงาน</b>' : '')) +
     ((l.errors || []).length ? '<br>❌ ผิดพลาด: ' + esc_(l.errors.join(' / ')) : '') + '</p>' +
     webhookHistory_();
@@ -1410,7 +1412,13 @@ function webhookHistory_() {
 }
 
 function lineEvent_(ev) {
-  if (!ev.replyToken || !ev.source || !ev.source.userId || ev.source.type !== 'user') return;
+  if (!ev.source || !ev.source.userId || ev.source.type !== 'user') return;
+  // โหมด standby (มีระบบ/โมดูลอื่นถือแชทอยู่): LINE ไม่ให้ replyToken → ใช้ push แทน (นับโควตาข้อความ)
+  PUSH_TO_ = '';
+  if (!ev.replyToken) {
+    if (ev.mode !== 'standby' || !LINE_CONFIG.pushInStandby || ev.type !== 'message') return;
+    PUSH_TO_ = ev.source.userId;
+  }
   const userId = ev.source.userId;
   // ลูกค้าเพิ่มเพื่อน: ทักทาย + ปุ่มแจ้งซ่อม
   if (ev.type === 'follow') {
@@ -1494,8 +1502,20 @@ function trackMessages_(userId) {
   }];
 }
 
+let PUSH_TO_ = '';
+
 function lineReply_(replyToken, messages) {
-  const r = lineApi_('post', '/v2/bot/message/reply', { replyToken: replyToken, messages: messages.slice(0, 5) });
+  let r;
+  if (replyToken) {
+    r = lineApi_('post', '/v2/bot/message/reply', { replyToken: replyToken, messages: messages.slice(0, 5) });
+  } else if (PUSH_TO_) {
+    const q = lineQuota_();
+    r = q && q.remaining > 0
+      ? lineApi_('post', '/v2/bot/message/push', { to: PUSH_TO_, messages: messages.slice(0, 5) })
+      : { code: 429, json: { message: 'โควตาข้อความเดือนนี้หมดแล้ว (โหมด standby ต้องใช้โควตา)' } };
+  } else {
+    return;
+  }
   LAST_REPLY_ = { code: r.code, message: r.code === 200 ? '' : String(r.json.message || '') +
     (r.json.details ? ' ' + JSON.stringify(r.json.details).slice(0, 300) : '') };
   if (r.code !== 200) console.error('LINE reply ' + r.code + ' ' + JSON.stringify(r.json));
