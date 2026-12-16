@@ -121,6 +121,7 @@ function doPost(e) {
       (lineReady_() ? pendingSection_(p.token, null) : '') + debug_(p.text, true));
   }
   job.trackUrl = pickTrackUrl_(job.jobNo, p.links, p.page);
+  job.pageText = p.text || '';
   const page = lineStaffPage_(p.token, job, '', '', p.req);
   // ส่งอัตโนมัติหลังบันทึกงานใน JoyFix (ฟอร์มซ่อนในหน้า JoyFix): ไม่ต้องแสดงหน้าเต็ม
   return p.bg ? page_('OK', '') : page;
@@ -377,16 +378,21 @@ function collectorJs_(url, token) {
     }
 
     /* ---------- กรอกคำขอแจ้งซ่อมจาก LINE ลงฟอร์มเปิดงานใหม่ ---------- */
+    /* [ค่าในคำขอ, ชื่อที่แสดง, ป้ายช่องใน JoyFix] ป้ายเทียบแบบตัดช่องว่าง : * ( ) ออก */
+    var FULLNAME = ['ชื่อ-นามสกุล', 'ชื่อ - นามสกุล', 'ชื่อลูกค้า'];
     var MAP = [
-      ['name', 'ชื่อลูกค้า', ['ชื่อ-นามสกุล', 'ชื่อ - นามสกุล', 'ชื่อลูกค้า', 'ชื่อ']],
-      ['phone', 'เบอร์โทร', ['มือถือ', 'โทรศัพท์มือถือ', 'เบอร์มือถือ', 'เบอร์โทร', 'เบอร์โทรศัพท์', 'โทรศัพท์']],
+      ['first', 'ชื่อ', ['ชื่อ']],
+      ['last', 'นามสกุล', ['นามสกุล']],
+      ['phone', 'มือถือ', ['โทรศัพท์(มือถือ)', 'มือถือ', 'เบอร์มือถือ', 'เบอร์โทร', 'เบอร์โทรศัพท์', 'โทรศัพท์']],
       ['address', 'ที่อยู่', ['ที่อยู่']],
-      ['device', 'อุปกรณ์/ยี่ห้อ/รุ่น', ['ยี่ห้อ/ลักษณะ', 'ยี่ห้อ']],
+      ['device', 'ชนิดของงาน', []],
+      ['brand', 'ยี่ห้อ', ['ยี่ห้อ/ลักษณะ', 'ยี่ห้อ']],
+      ['model', 'รุ่น', ['รุ่นเฉพาะ', 'รุ่น']],
       ['sn', 'SN', ['SN', 'S/N', 'SerialNo', 'SerialNumber', 'Serial', 'หมายเลขเครื่อง']],
-      ['symptom', 'อาการ', ['ความต้องการลูกค้า', 'อาการเสีย', 'อาการ']],
-      ['extra', 'รายละเอียดอื่น', ['รายละเอียดอื่นๆ', 'รายละเอียดอื่น ๆ', 'หมายเหตุ']]
+      ['symptom', 'ความต้องการลูกค้า', ['ความต้องการลูกค้า', 'อาการเสีย', 'อาการ']],
+      ['extra', 'รายละเอียดอื่นๆ', ['รายละเอียดอื่นๆ', 'รายละเอียดอื่น ๆ'], true]
     ];
-    function norm(s) { return String(s || '').replace(/[\s:：*]+/g, ''); }
+    function norm(s) { return String(s || '').replace(/[\s:：*()（）]+/g, ''); }
     function labelOf(f, d) {
       var l = null;
       if (f.id) { try { l = d.querySelector('label[for="' + CSS.escape(f.id) + '"]'); } catch (e) {} }
@@ -431,6 +437,33 @@ function collectorJs_(url, token) {
         try { f.dispatchEvent(new Event(t, { bubbles: true })); } catch (e) {}
       });
     }
+    function editorFor(labels) {
+      var want = labels.map(norm), hit = null;
+      docs().some(function (d) {
+        [].some.call(d.querySelectorAll('label,div,span,td,legend'), function (e) {
+          if (e.children.length > 1 || want.indexOf(norm(e.textContent)) === -1 || !vis(e)) return false;
+          var boxEl = e.parentElement;
+          for (var k = 0; k < 4 && boxEl && !hit; k++, boxEl = boxEl.parentElement) {
+            [].some.call(boxEl.querySelectorAll('iframe'), function (fr) {
+              if (!(e.compareDocumentPosition(fr) & 4)) return false;
+              try { if (fr.contentDocument && fr.contentDocument.body) { hit = fr; return true; } } catch (x) {}
+              return false;
+            });
+          }
+          return !!hit;
+        });
+        return !!hit;
+      });
+      return hit ? { frame: hit, body: hit.contentDocument.body } : null;
+    }
+    function setEditor(ed, v) {
+      var html = String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+      ed.body.innerHTML = html;
+      var ta = ed.frame.parentElement && ed.frame.parentElement.querySelector('textarea');
+      if (ta) ta.value = html;
+      try { ed.body.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+      try { ed.body.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true })); } catch (e) {}
+    }
     function copy(v) {
       var t = document.createElement('textarea');
       t.value = v; t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
@@ -470,7 +503,7 @@ function collectorJs_(url, token) {
       items.forEach(function (it) {
         var c = el('div', 'border-top:1px solid #ddd;padding:8px 0');
         c.appendChild(el('div', 'font-weight:bold', '#' + it.id + '  ' + it.name + '  ' + it.phone));
-        c.appendChild(el('div', 'color:#444', [it.device, it.symptom].filter(Boolean).join(' · ')));
+        c.appendChild(el('div', 'color:#444', [it.device, it.brand, it.model, it.symptom].filter(Boolean).join(' · ')));
         c.appendChild(el('div', 'color:#999;font-size:12px', (it.service ? it.service + ' · ' : '') + 'แจ้งเมื่อ ' + it.at));
         c.appendChild(btn('กรอกลงฟอร์มนี้', true, function () { fill(it); }));
         o.appendChild(c);
@@ -483,13 +516,18 @@ function collectorJs_(url, token) {
       var list = inputs(), o = box(), filled = 0;
       o.appendChild(el('div', 'font-weight:bold;font-size:16px', '#' + it.id + ' ' + it.name));
       var tb = el('div', 'margin:6px 0');
-      MAP.forEach(function (m) {
+      // ฟอร์มที่มีช่องชื่อ-นามสกุลช่องเดียว: ใส่ชื่อเต็ม ไม่แยก
+      var full = find(list, FULLNAME), rows = MAP;
+      if (full) rows = [['name', 'ชื่อลูกค้า', FULLNAME]].concat(MAP.slice(2));
+      rows.forEach(function (m) {
         var v = it[m[0]];
         if (!v) return;
-        var f = find(list, m[2]), status;
+        var f = find(list, m[2]), status, ed = null;
         if (f) f.used = true;
+        if (!f && m[3]) ed = editorFor(m[2]);
         if (f && !String(f.el.value).trim()) { setVal(f.el, v); filled++; status = '✅'; }
-        else status = f ? '⚠️ มีค่าเดิม' : '✍️ กรอกเอง';
+        else if (ed && !(ed.body.innerText || '').trim()) { setEditor(ed, v); filled++; status = '✅'; }
+        else status = f || ed ? '⚠️ มีค่าเดิม' : '✍️ กรอกเอง';
         var r = el('div', 'display:flex;gap:6px;align-items:flex-start;border-top:1px solid #eee;padding:4px 0');
         r.appendChild(el('div', 'flex:0 0 92px;color:#666', m[1]));
         r.appendChild(el('div', 'flex:1;word-break:break-word', v));
@@ -505,7 +543,17 @@ function collectorJs_(url, token) {
       var st = el('div', 'margin-top:8px;padding:8px;border-radius:6px;background:#fff8e1',
         '⏳ รอบันทึกใน JoyFix... ได้เลขที่งานแล้วระบบส่งใบงานให้ลูกค้าทาง LINE เอง (เปิดหน้านี้ไว้)');
       o.appendChild(st);
+      // กล่องย่อลงมุมล่างขวา ไม่บังฟอร์ม/ปุ่มบันทึกของ JoyFix (แตะเพื่อขยาย)
+      var mini = false, tog = btn('ย่อ', false, function () {
+        mini = !mini;
+        [].forEach.call(o.children, function (c) { if (c !== st && c !== tog) c.style.display = mini ? 'none' : ''; });
+        o.style.top = mini ? 'auto' : '10px'; o.style.bottom = mini ? '10px' : 'auto';
+        o.style.width = mini ? '260px' : '360px';
+        tog.textContent = mini ? 'ขยาย' : 'ย่อ';
+      });
+      o.appendChild(tog);
       o.appendChild(btn('ปิด', false, function () { stop = true; o.remove(); }));
+      tog.onclick({ preventDefault: function () {}, stopPropagation: function () {} });
       var before = jobNoOnPage(), t0 = Date.now(), stop = false;
       var iv = setInterval(function () {
         if (stop || Date.now() - t0 > 20 * 60000) { clearInterval(iv); return; }
@@ -525,7 +573,7 @@ function collectorJs_(url, token) {
       });
       if (no) return no;
       docs().some(function (d) {
-        var m = ((d.body && d.body.innerText) || '').match(/(?:เลขที่งาน|หมายเลขงาน|เลขที่ใบงาน)\s*[:：#]?\s*(\d{3,7})/);
+        var m = ((d.body && d.body.innerText) || '').match(/(?:เลขที่งาน|หมายเลขงาน|เลขที่ใบงาน)\s*[:：]?\s*(?:[A-Z0-9]{6,}\s*)?#?\s*(\d{3,7})(?!\d)/);
         if (m) no = m[1];
         return !!m;
       });
@@ -666,7 +714,7 @@ function collectorJs_(url, token) {
     }
 
     /* ---------- เริ่ม: ฟอร์มเปิดงานใหม่ที่ยังว่าง = ถามคำขอจาก LINE ก่อน ---------- */
-    var nameBox = find(inputs(), MAP[0][2]);
+    var nameBox = find(inputs(), FULLNAME.concat(['ชื่อ']));
     if (selected() || !nameBox || String(nameBox.el.value).trim()) { start(); return; }
     jsonp({}, function (d) {
       var items = d && d.items ? d.items : null;
@@ -696,7 +744,7 @@ const FIELD_LABELS = {
   brand: ['ยี่ห้อ/ลักษณะ'],
   model: ['รุ่นเฉพาะ'],
   receivedAt: ['รับงานเมื่อ'],
-  phone: ['มือถือ', 'โทรศัพท์มือถือ', 'โทรศัพท์', 'เบอร์โทรศัพท์', 'เบอร์โทร'],
+  phone: ['โทรศัพท์ (มือถือ)', 'โทรศัพท์(มือถือ)', 'มือถือ', 'โทรศัพท์มือถือ', 'เบอร์โทรศัพท์', 'เบอร์โทร', 'โทรศัพท์'],
   sn: ['SN', 'S/N', 'Serial No', 'Serial Number'],
 };
 
@@ -711,8 +759,18 @@ const KNOWN_LABELS = ['ผู้ส่งคืน', 'ส่งคืนเม�
 function parseJobText(text) {
   text = String(text).replace(/\r/g, '').replace(/\u00a0/g, ' ');
   const job = {};
-  Object.keys(FIELD_LABELS).forEach(k => { job[k] = findField_(text, FIELD_LABELS[k]); });
-  job.phone = phoneDigits_(job.phone);
+  Object.keys(FIELD_LABELS).forEach(k => { job[k] = k === 'phone' ? '' : findField_(text, FIELD_LABELS[k]); });
+  // เบอร์: ป้ายแรกที่ได้ตัวเลขครบ (กันได้คำว่า "(มือถือ)" หรือช่องว่าง)
+  FIELD_LABELS.phone.some(l => {
+    const d = phoneDigits_(findField_(text, [l]));
+    if (/^0\d{8,9}$/.test(d)) job.phone = d;
+    return !!job.phone;
+  });
+  // ใบงาน JoyFix (หน้าพิมพ์): "หมายเลขงาน ITMBCH442XPC863581 #13503"
+  if (!/^\d{3,7}$/.test(job.jobNo)) {
+    const m = text.match(/(?:หมายเลขงาน|เลขที่งาน)\s*[:：]?\s*(?:[A-Z0-9]{6,}\s*)?#\s*(\d{3,7})(?!\d)/);
+    if (m) job.jobNo = m[1];
+  }
   const fee = parseFee_(text);
   job.fee = fee.fee;
   job.paid = fee.paid;
@@ -945,9 +1003,9 @@ const JOB_COLS = ['เลขที่งาน', 'ชื่อลูกค้า
 const LINK_COLS = ['LINE userId', 'ชื่อ LINE', 'เลขที่งาน', 'ผูกเมื่อ'];
 const REQ_COLS = ['เลขคำขอ', 'LINE userId', 'ชื่อ LINE', 'ชื่อลูกค้า', 'เบอร์โทร', 'อุปกรณ์/ยี่ห้อ/รุ่น', 'อาการ',
   'รูปแบบบริการ', 'ที่อยู่', 'วันเวลาที่สะดวก', 'หมายเหตุ', 'สถานะ', 'เลขที่งาน JoyFix', 'แจ้งเมื่อ', 'รับงานเมื่อ',
-  'เตือนพนักงานล่าสุด', 'SN'];
+  'เตือนพนักงานล่าสุด', 'SN', 'ยี่ห้อ', 'รุ่น'];
 const REQ_KEYS = ['id', 'userId', 'lineName', 'name', 'phone', 'device', 'symptom', 'service', 'address', 'when', 'note',
-  'status', 'jobNo', 'at', 'acceptedAt', 'remindedAt', 'sn'];
+  'status', 'jobNo', 'at', 'acceptedAt', 'remindedAt', 'sn', 'brand', 'model'];
 const REQ_STATUS = { pending: 'รอร้านรับงาน', accepted: 'รับงานเข้าระบบแล้ว', cancelled: 'ยกเลิก' };
 
 let DB_ = null;
@@ -1108,7 +1166,7 @@ function lineStaffPage_(token, rawJob, msg, jobNo, reqHint) {
   if (!job) return page_('⚠️ ไม่พบเลขที่งาน', '<p>เปิดหน้า <b>รายละเอียดงาน</b> แล้วกดบุ๊กมาร์กอีกครั้ง</p>');
 
   // งานที่เพิ่งเปิดจากคำขอ LINE: ผูกให้เองเมื่อเบอร์โทรตรงกัน
-  const auto = rawJob.jobNo ? autoLinkReq_(job, reqHint) : null;
+  const auto = rawJob.jobNo ? autoLinkReq_(job, reqHint, rawJob.pageText) : null;
   if (auto) {
     msg = (msg ? msg + '<br>' : '') + auto.msg;
     job = auto.job;
@@ -1445,6 +1503,7 @@ function pickTrackUrl_(jobNo, linksJson, pageUrl) {
     let score = 0;
     if (new RegExp('(^|\\D)' + escapeRe_(jobNo) + '(\\D|$)').test(u)) score += 2;
     if (/track|status|follow|tracking|check|ติดตาม|สถานะ/i.test(decodeURI(u))) score += 2;
+    if (/^https?:\/\/(www\.)?jfix\.me\/\w+/i.test(u)) score += 5; // ลิงก์ "ตรวจเช็คสถานะงานออนไลน์" ของ JoyFix
     if (/\.(png|jpe?g|gif|css|js)(\?|$)/i.test(u)) score -= 3;
     if (score > bestScore) { best = u; bestScore = score; }
   });
@@ -1610,7 +1669,9 @@ function requestFormPage_(p, error, values) {
     '<input type="hidden" name="nonce" value="' + Utilities.getUuid() + '">' +
     inp('name', 'ชื่อ-นามสกุล <span class="req">*</span>', 'required maxlength="100" autocomplete="name"') +
     inp('phone', 'เบอร์โทร <span class="req">*</span>', 'required type="tel" inputmode="tel" maxlength="20" autocomplete="tel"') +
-    inp('device', 'อุปกรณ์ / ยี่ห้อ / รุ่น <span class="opt">เช่น ปริ้นเตอร์ Epson L3110</span>', 'maxlength="150"') +
+    inp('device', 'ประเภทเครื่อง <span class="opt">เช่น คอมพิวเตอร์ โน้ตบุ๊ก ปริ้นเตอร์</span>', 'maxlength="80"') +
+    '<div style="display:flex;gap:10px"><div style="flex:1">' + inp('brand', 'ยี่ห้อ', 'maxlength="60"') + '</div>' +
+      '<div style="flex:1">' + inp('model', 'รุ่น', 'maxlength="80"') + '</div></div>' +
     inp('sn', 'SN (Serial Number) ของเครื่อง <span class="opt">(ถ้ามี ดูที่สติกเกอร์ใต้/หลังเครื่อง)</span>',
       'maxlength="60" autocapitalize="characters" style="text-transform:uppercase"') +
     '<label>อาการ / สิ่งที่ต้องการให้ร้านทำ <span class="req">*</span><textarea name="symptom" rows="4" required ' +
@@ -1635,7 +1696,7 @@ function requestSubmit_(p) {
   const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
   const v = {
     name: clip(p.name, 100), phone: phoneDigits_(p.phone), device: clip(p.device, 150),
-    sn: clip(p.sn, 60).toUpperCase(),
+    sn: clip(p.sn, 60).toUpperCase(), brand: clip(p.brand, 60), model: clip(p.model, 80),
     symptom: String(p.symptom || '').trim().slice(0, 1000), service: clip(p.service, 60),
     address: clip(p.address, 300), when: clip(p.when, 100), note: clip(p.note, 300),
   };
@@ -1727,7 +1788,7 @@ function reqFlex_(req) {
           { type: 'separator', margin: 'md' },
           row('ลูกค้า', req.name),
           row('เบอร์โทร', fmtPhone_(req.phone)),
-          row('อุปกรณ์', req.device),
+          row('อุปกรณ์', [req.device, req.brand, req.model].filter(Boolean).join(' ')),
           row('SN', req.sn),
           row('อาการ', req.symptom),
           row('บริการ', req.service),
@@ -1761,7 +1822,8 @@ function registerStaff_(userId, code) {
 }
 
 function reqSummary_(req) {
-  return ['ชื่อ: ' + req.name, 'เบอร์: ' + fmtPhone_(req.phone), req.device ? 'อุปกรณ์: ' + req.device : '',
+  const dev = [req.device, req.brand, req.model].filter(Boolean).join(' ');
+  return ['ชื่อ: ' + req.name, 'เบอร์: ' + fmtPhone_(req.phone), dev ? 'อุปกรณ์: ' + dev : '',
     req.sn ? 'SN: ' + req.sn : '',
     'อาการ: ' + req.symptom, 'บริการ: ' + req.service, req.address ? 'ที่อยู่: ' + req.address : '',
     req.when ? 'สะดวก: ' + req.when : '', req.note ? 'หมายเหตุ: ' + req.note : '', 'แจ้งเมื่อ: ' + req.at]
@@ -1821,11 +1883,12 @@ function samePhone_(a, b) {
  * พนักงานกดบุ๊กมาร์กที่งาน: ผูกให้เองเมื่อเบอร์โทรในงานตรงกับคำขอที่รอรับงาน
  * (คำขอที่เพิ่งกรอกลงฟอร์ม = reqHint ได้ก่อน) ไม่ตรง = ให้พนักงานกดผูกเองในหน้า
  */
-function autoLinkReq_(job, reqHint) {
-  if (!job.phone) return null;
+function autoLinkReq_(job, reqHint, pageText) {
+  const phones = allPhones_(pageText).concat(job.phone ? [job.phone] : []);
+  if (!phones.length) return null;
   const all = allReqs_();
   if (all.some(r => r.jobNo === job.jobNo)) return null;
-  const cands = all.filter(r => r.status === REQ_STATUS.pending && samePhone_(r.phone, job.phone));
+  const cands = all.filter(r => r.status === REQ_STATUS.pending && phones.some(p => samePhone_(r.phone, p)));
   const req = cands.filter(r => r.id === String(reqHint || '').toUpperCase())[0] || (cands.length === 1 ? cands[0] : null);
   return req ? linkReq_(req, job) : null;
 }
@@ -1844,10 +1907,10 @@ function linkReq_(req, job) {
   saveReq_(req);
   addLink_(req.userId, req.lineName, job.jobNo);
   const patch = {};
-  if (!job.phone) patch.phone = req.phone;
+  patch.phone = req.phone; // เบอร์ลูกค้า (ใบงานมีเบอร์ร้านปนอยู่)
   if (!job.customer) patch.customer = req.name;
   if (!job.request) patch.request = req.symptom;
-  if (!job.device) patch.device = req.device;
+  if (!job.device) patch.device = [req.device, req.brand, req.model].filter(Boolean).join(' ');
   if (!job.receivedAt) patch.receivedAt = req.acceptedAt;
   job = saveJob_(job, patch);
 
@@ -1978,7 +2041,8 @@ function pendingJsonp_(p) {
       trackUrl: j ? j.trackUrl : '' } : null };
   } else {
     data.items = pendingReqs_().slice(0, 20).map(r => ({
-      id: r.id, name: r.name, phone: r.phone, address: r.address, device: r.device, sn: r.sn, symptom: r.symptom,
+      id: r.id, name: r.name, first: splitName_(r.name)[0], last: splitName_(r.name)[1], phone: r.phone,
+      address: r.address, device: r.device, brand: r.brand, model: r.model, sn: r.sn, symptom: r.symptom,
       service: r.service, at: r.at,
       extra: ['แจ้งซ่อมทาง LINE #' + r.id, r.service, r.when ? 'สะดวก ' + r.when : '', r.note].filter(Boolean).join(' / '),
     }));
@@ -2004,6 +2068,19 @@ const SN_RE = /(?:\bS\s*\/?\s*N|Serial(?:\s*(?:No\.?|Number))?|เลขเค�
 function findSn_(text) {
   const m = String(text || '').match(SN_RE);
   return m ? m[1].toUpperCase() : '';
+}
+
+/** "สมชาย ใจดี" → ["สมชาย", "ใจดี"] (ชื่อหน่วยงานไม่มีช่องว่าง = ชื่ออย่างเดียว) */
+function splitName_(s) {
+  const t = String(s || '').trim().replace(/^(นาย|นางสาว|นาง|น\.ส\.|คุณ)\s*/, '');
+  const i = t.indexOf(' ');
+  return i < 0 ? [t, ''] : [t.slice(0, i), t.slice(i + 1).trim()];
+}
+
+/** ทุกเบอร์ในข้อความ */
+function allPhones_(text) {
+  return (String(text || '').match(/(?:\+?66|0)[\d\s.\-]{7,13}\d/g) || []).map(phoneDigits_)
+    .filter(d => /^0\d{8,9}$/.test(d));
 }
 
 function findPhone_(text) {

@@ -249,3 +249,20 @@ test('ลิงก์ JoyFix: แม่แบบ {no} จากผู้ดู�
   const noLink = env.g('jobFlex_')({ jobNo: '300', status: 'รอซ่อม' });
   assert.strictEqual(noLink.altText, 'ใบงาน #300 สถานะ: รอซ่อม');
 });
+
+test('ใบงาน JoyFix จริง: อ่าน #เลขงาน + ลิงก์ jfix.me และผูกด้วยเบอร์ลูกค้า (ไม่สับสนกับเบอร์ร้าน)', () => {
+  const env = setup();
+  submitForm(env, { name: 'วิภาดา สมทอง', phone: '0812345678', symptom: 'เปิดไม่ติด', brand: 'Lenovo', model: 'IdeaPad 3' });
+  const sheet = ['หจก.แกลงคอมพิวเตอร์', 'โทรศัพท์ 081-591-6749 (ฝ่ายช่าง), 094-942-4493 (หน้าร้าน)',
+    'ชื่อลูกค้า วิภาดา สมทอง ที่อยู่ 99/9 โทรศัพท์ 0812345678',
+    'หมายเลขงาน\tITMBCH442XPC863581 #13503\tรับงานเมื่อ\t15 DECEMBER 2569', 'ตรวจเช็คสถานะงานออนไลน์ http://jfix.me/3sgt'].join('\n');
+  assert.strictEqual(env.g('parseJobText')(sheet).jobNo, '13503');
+  env.fetches.length = 0;
+  env.g('doPost')({ parameter: { token: 'staff1', text: sheet, links: JSON.stringify(['http://jfix.me/3sgt']), req: 'R1', bg: '1' } });
+  const push = env.fetches.find(f => f.url.endsWith('/push'));
+  assert.match(push.body.messages[0].text, /#13503[\s\S]*http:\/\/jfix\.me\/3sgt/);
+  assert.strictEqual(env.g('findJob_')('13503').job.phone, '0812345678');
+  // บุ๊กมาร์กได้ชื่อ/นามสกุลแยก + ยี่ห้อ/รุ่น
+  assert.strictEqual(JSON.stringify(env.g('splitName_')('นาย สมชาย ใจดี')), '["สมชาย","ใจดี"]');
+  assert.strictEqual(env.g('splitName_')('องค์การบริหารส่วนตำบลกระแสบน')[1], '');
+});
