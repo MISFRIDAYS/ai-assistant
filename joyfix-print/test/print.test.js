@@ -1,123 +1,141 @@
-// ทดสอบบุ๊กมาร์ก "พิมพ์ปิดงาน" บนหน้าพิมพ์ใบงานจำลอง
-// รัน: node --test joyfix-print/test/
+// ทดสอบบุ๊กมาร์ก "พิมพ์ปิดงาน" บนหน้าจำลองแบบ JoyFix (รายการงาน + หน้าต่างตัวอย่างก่อนพิมพ์ที่มี iframe)
+// รัน: node --test joyfix-print/test/print.test.js
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const INSTALL = 'file://' + path.join(__dirname, '..', 'install.html');
-const SHEET = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>ใบงาน</title></head><body style="margin:0">
-<div style="width:200mm;padding:10mm;font-family:sans-serif">
-<h2>ใบปิดงาน</h2><p>หมายเลขงาน ITMBCH442XPC863581 #13503</p><p>ลูกค้า สมชาย ใจดี</p>
-<div style="height:60mm;border:1px solid #000">รายละเอียดการซ่อม</div><p>ลงชื่อ ________</p></div></body></html>`;
+const CODE = fs.readFileSync(path.join(__dirname, '..', 'bookmarklet.txt'), 'utf8').trim();
+const MM = 96 / 25.4;
 
-let browser, code;
-test.before(async () => {
-  browser = await chromium.launch();
-  const p = await browser.newPage();
-  await p.goto(INSTALL);
-  code = await p.getAttribute('#bm', 'href');
-  assert.match(code, /^javascript:/);
-  await p.close();
-});
+// หน้ารายการงาน: มีคำว่า "หมายเลขงาน" ในช่องค้นหา (ต้องไม่ไปวางกล่องตรงนั้น) แถวที่เลือก = 13503
+const LIST = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;font-family:sans-serif">
+<div style="height:120px">ค้นหา: <span>หมายเลขงาน▾</span> <input> <button>พิมพ์เอกสาร</button></div>
+<table style="width:100%;height:500px"><tr class="x-grid-row"><td>13504</td><td>องค์การ</td></tr>
+<tr class="x-grid-row x-grid-row-selected"><td>13503</td><td>องค์การบริหารส่วนตำบล ชื่อลูกค้า</td></tr></table>
+<div id="win" style="position:fixed;left:0;top:0;right:0;bottom:0;background:#fff;display:flex">
+  <div style="width:300px;background:#eee">ตัวอย่างก่อนพิมพ์<br><button>พิมพ์</button><select><option>ใบส่งสินค้า</option></select></div>
+  <iframe src="/preview" style="flex:1;border:0"></iframe></div></body></html>`;
+// เอกสาร: จัดกึ่งกลาง ไม่มีเลขที่งาน
+const PREVIEW = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;font-family:sans-serif">
+<div style="width:190mm;margin:0 auto;padding-top:10mm"><h3 style="text-align:center">ใบส่งของ</h3>
+<p>หจก.ร้านทดสอบ</p><table style="width:100%"><tr><th>ชื่อลูกค้า</th><td>องค์การบริหารส่วนตำบล</td></tr></table>
+<table style="width:100%;height:60mm;border:1px solid #000"><tr><td>1. Microsoft Office</td><td>990.00</td></tr></table>
+<p>ราคาสุทธิ/Total 990.00</p><div style="height:60mm"></div><p>ยศกร (เจ้าหน้าที่) ........ วิภาดา (ลูกค้า)</p></div></body></html>`;
+
+let browser;
+test.before(async () => { browser = await chromium.launch(); });
 test.after(() => browser && browser.close());
 
-async function sheet(ctx) {
-  const p = await ctx.newPage();
-  await p.route('http://joyfix.test/**', r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: SHEET }));
-  await p.goto('http://joyfix.test/print/13503');
-  return p;
+async function open(ctx, pages, url, viewport) {
+  const p = await ctx.newPage({ viewport: viewport || { width: 1280, height: 800 } });
+  const alerts = [];
+  p.on('dialog', d => { alerts.push(d.message()); d.dismiss(); });
+  await p.route('http://joyfix.test/**', r => {
+    const u = new URL(r.request().url()).pathname;
+    r.fulfill({ contentType: 'text/html; charset=utf-8', body: pages[u] || '' });
+  });
+  await p.goto('http://joyfix.test' + (url || '/repair'));
+  await p.waitForLoadState('load');
+  return { p, alerts };
 }
-const run = (p) => p.evaluate(c => { (0, eval)(decodeURIComponent(c.slice('javascript:'.length))); }, code);
+const run = (p) => p.evaluate(c => { (0, eval)(decodeURIComponent(c.slice('javascript:'.length))); }, CODE);
+const frame = (p) => p.frames().find(f => f.url().endsWith('/preview'));
+const JOYFIX = { '/repair': LIST, '/preview': PREVIEW };
 
-test('กล่องรายละเอียดซ้อนบนใบงาน จำตำแหน่งและข้อความ พิมพ์รอบเดียวไม่มีปุ่มติดไป', async () => {
+async function dragBy(p, sel, f, dx, dy) {
+  await f.locator(sel).scrollIntoViewIfNeeded();
+  const b = await f.locator(sel).boundingBox();
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(b.x + b.width / 2 + dx, b.y + b.height / 2 + dy, { steps: 5 });
+  await p.mouse.up();
+}
+
+test('JoyFix: กล่องอยู่ในเอกสารใน iframe ใช้เลขงานจากแถวที่เลือก ลาก/ขยาย/พิมพ์รอบเดียว จำไว้ครั้งหน้า', async () => {
   const ctx = await browser.newContext();
-  let p = await sheet(ctx);
+  let { p, alerts } = await open(ctx, JOYFIX);
   await run(p);
-  assert.match(await p.textContent('#jfp-bar'), /#13503/);
+  assert.deepStrictEqual(alerts, []);
+  const f = frame(p);
+  assert.strictEqual(await p.locator('#jfp-box').count(), 0, 'ต้องไม่วางกล่องในหน้ารายการงาน');
+  assert.match(await f.textContent('#jfp-bar'), /#13503/);
+  assert.match(await f.$eval('#jfp-box', e => e.parentElement.innerText), /ใบส่งของ/);
 
-  // วางข้อความจาก Word (เอาเฉพาะตัวหนังสือ)
-  await p.focus('#jfp-text');
-  await p.evaluate(() => {
+  // วางจาก Word
+  await f.evaluate(() => {
     const dt = new DataTransfer();
     dt.setData('text/plain', '1. เปลี่ยนลูกยางดึงกระดาษ\r\n2. ล้างหัวพิมพ์\r\n');
     dt.setData('text/html', '<b style="color:red">x</b>');
     document.getElementById('jfp-text').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   });
-  assert.strictEqual(await p.evaluate(() => document.getElementById('jfp-text').innerText), '1. เปลี่ยนลูกยางดึงกระดาษ\n2. ล้างหัวพิมพ์');
-  assert.strictEqual(await p.locator('#jfp-text b').count(), 0);
+  assert.strictEqual(await f.evaluate(() => document.getElementById('jfp-text').innerText), '1. เปลี่ยนลูกยางดึงกระดาษ\n2. ล้างหัวพิมพ์');
 
-  // ลากย้ายกล่อง 10 มม. ลง
-  const top0 = await p.evaluate(() => parseFloat(document.getElementById('jfp-box').style.top));
-  const h = await p.locator('#jfp-handle').boundingBox();
-  await p.mouse.move(h.x + 50, h.y + 10);
-  await p.mouse.down();
-  await p.mouse.move(h.x + 50, h.y + 10 + 37.8, { steps: 5 });
-  await p.mouse.up();
-  await p.click('#jfp-bar button:has-text("A+")');
-  const cfg = await p.evaluate(() => JSON.parse(localStorage.joyfixPrintBox2));
-  assert.strictEqual(cfg.top, top0 + 10);
+  // ลากย้าย 10 มม. ลง, ขยายกว้าง -20 มม. สูง +10 มม.
+  const c0 = await f.evaluate(() => JSON.parse(localStorage.joyfixPrintBox3 || 'null'));
+  const s0 = await f.$eval('#jfp-box', e => [parseFloat(e.style.top), parseFloat(e.firstElementChild.nextElementSibling.style.width),
+    parseFloat(e.firstElementChild.nextElementSibling.style.height)]);
+  assert.strictEqual(c0, null);
+  await dragBy(p, '#jfp-move', f, 0, 10 * MM);
+  await dragBy(p, '#jfp-grip', f, -20 * MM, 10 * MM);
+  await f.click('#jfp-bar button:has-text("A+")');
+  const cfg = await f.evaluate(() => JSON.parse(localStorage.joyfixPrintBox3));
+  assert.ok(Math.abs(cfg.top - (s0[0] + 10)) <= 0.5, JSON.stringify([s0, cfg]));
+  assert.ok(Math.abs(cfg.width - (s0[1] - 20)) <= 0.5 && Math.abs(cfg.height - (s0[2] + 10)) <= 0.5, JSON.stringify([s0, cfg]));
   assert.strictEqual(cfg.size, 13);
 
-  // หน้าพิมพ์: ไม่มีแถบ/ด้ามจับ ไม่มีกรอบ แต่มีข้อความ
+  // ตอนพิมพ์: ไม่มีปุ่ม/กรอบ แต่มีข้อความ
   await p.emulateMedia({ media: 'print' });
-  assert.strictEqual(await p.isVisible('#jfp-bar'), false);
-  assert.strictEqual(await p.isVisible('#jfp-handle'), false);
-  assert.strictEqual(await p.isVisible('#jfp-text'), true);
-  assert.strictEqual(await p.$eval('#jfp-box', e => getComputedStyle(e).outlineStyle), 'none');
-  const pdf = await p.pdf({ format: 'A4' });
-  assert.ok(pdf.length > 1000);
-
-  // พิมพ์ = เรียก print ครั้งเดียว
+  assert.strictEqual(await f.isVisible('#jfp-bar'), false);
+  assert.strictEqual(await f.isVisible('#jfp-move'), false);
+  assert.strictEqual(await f.isVisible('#jfp-grip'), false);
+  assert.strictEqual(await f.isVisible('#jfp-text'), true);
+  assert.strictEqual(await f.$eval('#jfp-text', e => getComputedStyle(e).outlineStyle), 'none');
   await p.emulateMedia({ media: 'screen' });
+
+  // ปุ่มพิมพ์ = พิมพ์เอกสารใน iframe ครั้งเดียว
+  await f.evaluate(() => { window.__printed = 0; window.print = () => window.__printed++; });
   await p.evaluate(() => { window.__printed = 0; window.print = () => window.__printed++; });
-  await p.click('#jfp-bar .jfp-go');
-  assert.strictEqual(await p.evaluate(() => window.__printed), 1);
+  await f.click('#jfp-bar .jfp-go');
+  assert.strictEqual(await f.evaluate(() => window.__printed), 1);
+  assert.strictEqual(await p.evaluate(() => window.__printed), 0);
 
-  // เปิดงานเดิมใหม่: ตำแหน่งและข้อความกลับมา, กดซ้ำไม่สร้างกล่องซ้อน
+  // เปิดใหม่: ตำแหน่งและข้อความกลับมา เรียกซ้ำไม่ซ้อนกล่อง
   await p.close();
-  p = await sheet(ctx);
+  ({ p } = await open(ctx, JOYFIX));
   await run(p);
   await run(p);
-  assert.strictEqual(await p.locator('#jfp-box').count(), 1);
-  assert.match(await p.evaluate(() => document.getElementById('jfp-text').innerText), /ล้างหัวพิมพ์/);
-  assert.strictEqual(await p.$eval('#jfp-box', e => e.style.top), (top0 + 10) + 'mm');
+  const f2 = frame(p);
+  assert.strictEqual(await f2.locator('#jfp-box').count(), 1);
+  assert.match(await f2.evaluate(() => document.getElementById('jfp-text').innerText), /ล้างหัวพิมพ์/);
+  assert.strictEqual(await f2.$eval('#jfp-box', e => e.style.top), cfg.top + 'mm');
   await ctx.close();
 });
 
-test('ลากมุมขวาล่างปรับขนาดแล้วจำไว้', async () => {
-  const ctx = await browser.newContext();
-  const p = await sheet(ctx);
-  await run(p);
-  const b = await p.locator('#jfp-text').boundingBox();
-  const [w0, h0] = await p.$eval('#jfp-text', e => [parseFloat(e.style.width), parseFloat(e.style.height)]);
-  await p.mouse.move(b.x + b.width - 3, b.y + b.height - 3);
-  await p.mouse.down();
-  await p.mouse.move(b.x + b.width - 3 - 75.6, b.y + b.height - 3 + 37.8, { steps: 5 });
-  await p.mouse.up();
-  await p.waitForTimeout(500);
-  const cfg = await p.evaluate(() => JSON.parse(localStorage.joyfixPrintBox2));
-  assert.ok(Math.abs(cfg.width - (w0 - 20)) <= 1 && Math.abs(cfg.height - (h0 + 10)) <= 1, JSON.stringify([w0, h0, cfg]));
-  await ctx.close();
+test('เอกสารจัดกึ่งกลาง: กล่องอยู่ที่เดิมเทียบกับเอกสาร ไม่ว่าจอกว้างแค่ไหน (= ตรงกับกระดาษ)', async () => {
+  const offs = [];
+  for (const width of [1000, 1600]) {
+    const ctx = await browser.newContext();
+    const { p } = await open(ctx, JOYFIX, '/repair', { width, height: 900 });
+    await run(p);
+    offs.push(await frame(p).evaluate(() => {
+      const b = document.getElementById('jfp-text').getBoundingClientRect();
+      const s = document.getElementById('jfp-box').parentElement.getBoundingClientRect();
+      return Math.round(b.left - s.left) + ',' + Math.round(b.top - s.top);
+    }));
+    await ctx.close();
+  }
+  assert.strictEqual(offs[0], offs[1]);
 });
 
-async function page(ctx, url, body) {
-  const p = await ctx.newPage();
-  const alerts = [];
-  p.on('dialog', d => { alerts.push(d.message()); d.dismiss(); });
-  await p.route(/^http:\/\/(joyfix|other)\.test\//, r => r.fulfill({ contentType: 'text/html; charset=utf-8',
-    body: r.request().url().includes('other.test') ? SHEET : body }));
-  await p.goto(url);
-  return { p, alerts };
-}
-
-test('หน้าพิมพ์ที่ซ่อนทุกอย่างนอกใบงานตอนพิมพ์: กล่องอยู่ในใบงานและยังพิมพ์ออก', async () => {
+test('หน้าที่ซ่อนทุกอย่างนอกเอกสารตอนพิมพ์: กล่องยังพิมพ์ออก', async () => {
   const ctx = await browser.newContext();
   const body = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
     @media print { body * { visibility: hidden } .print, .print * { visibility: visible } .print { position: absolute; top: 0 } }
-    </style></head><body><nav>เมนู JoyFix</nav><div style="height:300px">รายการงาน</div>
-    <div class="print" style="width:200mm;height:250mm">หมายเลขงาน XX #13504<p>ลูกค้า</p></div></body></html>`;
-  const { p } = await page(ctx, 'http://joyfix.test/a', body);
+    </style></head><body><div>ค้นหา หมายเลขงาน</div><div style="height:300px">รายการงาน</div>
+    <div class="print" style="width:200mm;height:250mm">ใบส่งของ<p>ชื่อลูกค้า ทดสอบ</p><p>ราคาสุทธิ 100.00</p></div></body></html>`;
+  const { p } = await open(ctx, { '/a': body }, '/a');
   await run(p);
   assert.strictEqual(await p.$eval('#jfp-box', e => e.parentElement.className), 'print');
   await p.keyboard.type('เปลี่ยนแบต');
@@ -127,26 +145,25 @@ test('หน้าพิมพ์ที่ซ่อนทุกอย่าง�
   await ctx.close();
 });
 
+test('ยังไม่ได้เปิดหน้าตัวอย่างก่อนพิมพ์: บอกให้กดพิมพ์เอกสารก่อน', async () => {
+  const ctx = await browser.newContext();
+  const { p, alerts } = await open(ctx, { '/repair': '<p>ค้นหา <span>หมายเลขงาน</span></p><p>13503 งาน</p>' });
+  await run(p);
+  assert.match(alerts[0], /พิมพ์เอกสาร/);
+  await ctx.close();
+});
+
 test('หน้า PDF: แจ้งว่าใช้กับ PDF ไม่ได้', async () => {
   const ctx = await browser.newContext();
-  const { p, alerts } = await page(ctx, 'http://joyfix.test/b', '<embed type="application/pdf" src="x.pdf">');
+  const { p, alerts } = await open(ctx, { '/b': '<embed type="application/pdf" src="x.pdf">' }, '/b');
   await run(p);
   assert.match(alerts[0], /PDF/);
   await ctx.close();
 });
 
-test('ใบงานอยู่ในกรอบเว็บอื่น: เสนอเปิดกรอบนั้นในแท็บนี้', async () => {
-  const ctx = await browser.newContext();
-  const { p, alerts } = await page(ctx, 'http://joyfix.test/c', '<p>หน้าพิมพ์</p><iframe src="http://other.test/sheet"></iframe>');
-  await p.waitForTimeout(300);
-  await run(p);
-  assert.match(alerts[0], /กรอบ/);
-  await ctx.close();
-});
-
 test('เกิดข้อผิดพลาด: แจ้งข้อความแทนการเงียบ', async () => {
   const ctx = await browser.newContext();
-  const { p, alerts } = await page(ctx, 'http://joyfix.test/d', SHEET);
+  const { p, alerts } = await open(ctx, { '/d': PREVIEW }, '/d');
   await p.evaluate(() => { document.createTreeWalker = () => { throw new Error('boom'); }; });
   await run(p);
   assert.match(alerts[0], /ผิดพลาด[\s\S]*boom/);

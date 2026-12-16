@@ -23,148 +23,162 @@
 บุ๊กมาร์กนี้ใส่กล่องข้อความลงบนหน้าพิมพ์ใบปิดงานของ JoyFix ให้เลย พิมพ์ครั้งเดียวได้ทั้งสองอย่างบนแผ่นเดียวกัน</p>
 
 <h2>ติดตั้ง (ครั้งเดียวต่อเครื่อง)</h2>
+<p><b>แท็บเล็ต/มือถือ (Chrome Android)</b></p>
 <ol>
-  <li>เปิดแถบบุ๊กมาร์กใน Chrome: กด <b>Ctrl+Shift+B</b></li>
-  <li><b>ลาก</b> ปุ่มสีเขียวนี้ไปวางบนแถบบุ๊กมาร์ก:
-    <a class="bm" id="bm" href="#" onclick="document.getElementById('drag').textContent='ต้องลากไปวางบนแถบบุ๊กมาร์ก ไม่ใช่กด';return false">พิมพ์ปิดงาน</a>
-    <span id="drag" style="color:#c00"></span></li>
-  <li>ถ้าลากไม่ได้: กด ⭐ บุ๊กมาร์กหน้านี้ → แก้ไข → ชื่อ <b>พิมพ์ปิดงาน</b> → ลบ URL เดิม แล้ววางโค้ดนี้แทน → บันทึก
+  <li>กด 📋 คัดลอกโค้ดด้านล่าง
     <textarea id="code" readonly rows="4" onclick="this.select()"></textarea>
     <button onclick="copyCode()">📋 คัดลอกโค้ดบุ๊กมาร์ก</button> <span id="copied"></span></li>
+  <li>กด ⭐ ที่แถบที่อยู่ (บุ๊กมาร์กหน้านี้) → กด <b>แก้ไข</b></li>
+  <li>ชื่อ: <b>พิมพ์ปิดงาน</b> · URL: ลบของเดิมทั้งหมด แล้ววางโค้ด → กดย้อนกลับเพื่อบันทึก</li>
 </ol>
+<p><b>คอมพิวเตอร์ (Chrome)</b>: กด Ctrl+Shift+B ให้แถบบุ๊กมาร์กแสดง แล้ว <b>ลาก</b> ปุ่มนี้ไปวางบนแถบ
+  <a class="bm" id="bm" href="#" onclick="document.getElementById('drag').textContent='ต้องลากไปวางบนแถบบุ๊กมาร์ก ไม่ใช่กด';return false">พิมพ์ปิดงาน</a>
+  <span id="drag" style="color:#c00"></span></p>
 
 <h2>ใช้งาน</h2>
 <ol>
-  <li>ใน JoyFix ปิดงานตามปกติ แล้วเปิด <b>หน้าพิมพ์ใบปิดงาน</b> (ถ้าหน้าต่างพิมพ์เด้งขึ้นมาเอง กด <b>ยกเลิก</b> ไปก่อน)</li>
-  <li>กดบุ๊กมาร์ก <b>พิมพ์ปิดงาน</b> จะมีกล่องเส้นประสีเขียวขึ้นบนใบงาน</li>
-  <li>พิมพ์รายละเอียดการซ่อมในกล่อง หรือคัดลอกจาก Word มาวาง (Ctrl+V)</li>
-  <li><b>ครั้งแรกครั้งเดียว:</b> ลากแถบเขียวด้านบนกล่องไปไว้ตรงช่องว่างที่เคยพิมพ์รายละเอียด
-    และลากมุมขวาล่างของกล่องเพื่อปรับขนาด ระบบจำตำแหน่ง ขนาด และขนาดตัวอักษรไว้ใช้ครั้งต่อไป</li>
-  <li>กด <b>🖨️ พิมพ์</b> ที่แถบด้านบนขวา → ได้ใบปิดงานพร้อมรายละเอียดในแผ่นเดียว
-    (กรอบเส้นประและปุ่มต่าง ๆ ไม่ออกในกระดาษ)</li>
+  <li>JoyFix: เลือกงานในรายการ → กด <b>พิมพ์เอกสาร</b> → เลือกเอกสาร (เช่น ใบส่งสินค้า) ให้ขึ้นหน้า <b>ตัวอย่างก่อนพิมพ์</b></li>
+  <li>เรียกบุ๊กมาร์ก:
+    <ul><li><b>แท็บเล็ต/มือถือ</b>: แตะแถบที่อยู่ด้านบน → พิมพ์ <b>พิมพ์ปิดงาน</b> → แตะรายการที่มีรูป ⭐
+      (กดจากเมนูบุ๊กมาร์กของ Chrome บน Android จะไม่ทำงาน ต้องเรียกจากแถบที่อยู่เท่านั้น)</li>
+      <li><b>คอมพิวเตอร์</b>: กดบุ๊กมาร์ก <b>พิมพ์ปิดงาน</b> บนแถบ</li></ul></li>
+  <li>จะมีกล่องเส้นประสีเขียวขึ้นบนเอกสาร → พิมพ์หรือวางรายละเอียดการซ่อม</li>
+  <li><b>ครั้งแรกครั้งเดียว:</b> ลากแถบเขียว <b>✥ ลากย้าย</b> ไปไว้ตรงที่เคยพิมพ์รายละเอียด
+    ลากวงกลม <b>⤡</b> มุมขวาล่างเพื่อขยาย/ย่อกล่อง กด A− / A+ ปรับตัวอักษร ระบบจำไว้ใช้ครั้งต่อไป</li>
+  <li>กด <b>🖨️ พิมพ์</b> ในแถบเขียวมุมขวาบน → ได้เอกสารพร้อมรายละเอียดในแผ่นเดียว (กรอบและปุ่มไม่ออกในกระดาษ)</li>
 </ol>
-<p class="note">ข้อความที่พิมพ์ไว้จำแยกตามเลขที่งาน เปิดงานเดิมซ้ำแล้วกดบุ๊กมาร์กจะได้ข้อความเดิมคืน
-ตำแหน่งกล่องจำแยกตามเครื่องและเบราว์เซอร์ ถ้าใช้หลายเครื่องต้องลากตั้งตำแหน่งครั้งแรกทุกเครื่อง
-ปุ่ม <b>↺ ตำแหน่งเริ่มต้น</b> ใช้ย้ายกล่องกลับที่เดิมถ้าลากหลุดไป</p>
+<p class="note">ถ้าเปลี่ยนเอกสาร ติ๊กตัวเลือก หรือกด "ดูตัวอย่าง" ใน JoyFix กล่องจะหายไป ให้เรียกบุ๊กมาร์กอีกครั้ง ข้อความเดิมยังอยู่
+ตำแหน่งกล่องจำแยกตามเครื่อง ถ้าใช้หลายเครื่องต้องลากตั้งครั้งแรกทุกเครื่อง
+ปุ่ม <b>↺ ที่เดิม</b> ย้ายกล่องกลับที่เริ่มต้นถ้าลากหลุดไป</p>
 
 <script id="src">
 function joyfixPrint() {
   try {
-  var KEY = 'joyfixPrintBox2', TEXTS = 'joyfixPrintTexts';
-  var DEF = { left: 10, top: 80, width: 180, height: 60, size: 12 };
-  var JOB = /หมายเลขงาน|เลขที่งาน|เลขที่ใบงาน|ใบงาน|ใบรับ|ใบปิด/;
+  var KEY = 'joyfixPrintBox3', TEXTS = 'joyfixPrintTexts';
+  var DEF = { left: 5, top: 150, width: 170, height: 50, size: 12 };
+  var PX = 96 / 25.4; /* px ต่อ 1 มม. */
 
-  /* หน้าพิมพ์เป็น PDF: บุ๊กมาร์กใส่อะไรลงใน PDF ไม่ได้ */
   if (/pdf/i.test(document.contentType || '') ||
       document.querySelector('embed[type*="pdf"],object[type*="pdf"],iframe[src*=".pdf"],embed[src*=".pdf"]')) {
-    alert('พิมพ์ปิดงาน: หน้านี้เป็นไฟล์ PDF บุ๊กมาร์กใส่ข้อความลงใน PDF ไม่ได้\nแจ้งผู้ดูแลว่า "หน้าพิมพ์ JoyFix เป็น PDF"');
+    alert('พิมพ์ปิดงาน: หน้านี้เป็นไฟล์ PDF บุ๊กมาร์กใส่ข้อความลงใน PDF ไม่ได้');
     return;
   }
 
-  /* หน้าพิมพ์บางแบบวางใบงานไว้ใน iframe: ใช้เอกสารที่มีเลขงาน/ข้อความมากที่สุด */
-  function pickWin() {
-    var best = window, bestLen = (document.body && document.body.innerText || '').length;
-    for (var i = 0; i < window.frames.length; i++) {
+  /* JoyFix: หน้า "ตัวอย่างก่อนพิมพ์" เป็นหน้าต่างซ้อนบนหน้ารายการงาน ใบงานอยู่ใน iframe
+     เลือก iframe ที่มองเห็นและใหญ่ที่สุด (ค้นซ้อนหลายชั้น) ไม่มี = ใช้หน้านี้ */
+  function frames(w, out) {
+    for (var i = 0; i < w.frames.length; i++) {
       try {
-        var d = window.frames[i].document, t = (d.body && d.body.innerText) || '';
-        if (t.length > bestLen) { best = window.frames[i]; bestLen = t.length; }
+        var f = w.frames[i], d = f.document, el = f.frameElement;
+        if (!d || !d.body || !el) continue;
+        var r = el.getBoundingClientRect();
+        if (r.width > 200 && r.height > 200 && (d.body.innerText || '').length > 50) out.push({ w: f, a: r.width * r.height });
+        frames(f, out);
       } catch (e) { }
     }
-    return best;
+    return out;
   }
-  var win = pickWin(), doc = win.document;
-  if (!doc.body) { alert('เปิดหน้าพิมพ์ใบปิดงานของ JoyFix ก่อน แล้วกดบุ๊กมาร์กนี้'); return; }
-
-  /* ใบงานอยู่ในกรอบของเว็บอื่น เข้าไปใส่กล่องไม่ได้: เปิดกรอบนั้นในแท็บนี้แทน */
-  if (win === window && !JOB.test(doc.body.innerText || '')) {
-    var fr = [].filter.call(doc.querySelectorAll('iframe[src],frame[src]'), function (f) {
-      try { return !f.contentWindow.document; } catch (e) { return true; }
-    })[0];
-    if (fr) {
-      if (confirm('พิมพ์ปิดงาน: ใบงานอยู่ในกรอบที่บุ๊กมาร์กเข้าไม่ถึง\nกด OK เพื่อเปิดใบงานในแท็บนี้ แล้วกดบุ๊กมาร์กอีกครั้ง')) location.href = fr.src;
-      return;
-    }
-  }
+  var fs = frames(window, []).sort(function (a, b) { return b.a - a.a; });
+  var win = fs.length ? fs[0].w : window, doc = win.document;
+  if (!doc.body) { alert('พิมพ์ปิดงาน: เปิดหน้าตัวอย่างก่อนพิมพ์ของ JoyFix ก่อน'); return; }
 
   var old = doc.getElementById('jfp-box');
   if (old) { doc.getElementById('jfp-bar').style.display = ''; doc.getElementById('jfp-text').focus(); return; }
 
+  /* หาตัวเอกสาร: ข้อความที่มีแต่ในเอกสาร แล้วไล่ขึ้นไปจนเจอกรอบขนาดกระดาษ
+     วางกล่องไว้ในกรอบนั้น ตำแหน่งจึงตรงกันทั้งบนจอและบนกระดาษ แม้เอกสารถูกจัดกึ่งกลาง */
+  var MARKS = [/ราคาสุทธิ|Sub Total|\(ลูกค้า\)|\(เจ้าหน้าที่\)|ชื่อลูกค้า|รวมเงินทั้งสิ้น/, /ใบส่งของ|ใบปิดงาน|ใบรับ|ใบเสร็จ|ใบงาน/];
+  function findSheet() {
+    for (var i = 0; i < MARKS.length; i++) {
+      var w = doc.createTreeWalker(doc.body, 4), n;
+      while ((n = w.nextNode())) {
+        var e = n.parentElement;
+        if (!MARKS[i].test(n.nodeValue) || !e || !e.getClientRects().length) continue;
+        if (e.closest && e.closest('input,select,textarea,button,a,[role=button]')) continue;
+        while (e && e !== doc.body && (e.offsetHeight < 400 || e.offsetWidth < 400)) e = e.parentElement;
+        return e || doc.body;
+      }
+    }
+    return null;
+  }
+  var sheet = findSheet();
+  if (!sheet) {
+    alert('พิมพ์ปิดงาน: ไม่เจอเอกสารในหน้านี้\nใน JoyFix เลือกงาน → กด "พิมพ์เอกสาร" ให้ขึ้นหน้าตัวอย่างก่อนพิมพ์ แล้วกดบุ๊กมาร์กนี้');
+    return;
+  }
+  if (sheet !== doc.body && win.getComputedStyle(sheet).position === 'static') sheet.style.position = 'relative';
+
   function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
 
-  var PX = 96 / 25.4; /* px ต่อ 1 มม. */
-
-  /* หาตัวใบงาน (กรอบที่มีหัวใบงาน) แล้ววางกล่องไว้ข้างใน: ตำแหน่งนับจากมุมใบงาน
-     และหน้าพิมพ์ที่ซ่อนทุกอย่างนอกใบงานตอนพิมพ์ก็ยังพิมพ์กล่องออกมา */
-  function findSheet() {
-    var w = doc.createTreeWalker(doc.body, 4), n;
-    while ((n = w.nextNode())) {
-      if (!JOB.test(n.nodeValue)) continue;
-      var e = n.parentElement;
-      while (e && e !== doc.body && (e.offsetHeight < 300 || e.offsetWidth < 300)) e = e.parentElement;
-      return e || doc.body;
-    }
-    return doc.body;
-  }
-  var sheet = findSheet();
-  if (sheet !== doc.body && win.getComputedStyle(sheet).position === 'static') sheet.style.position = 'relative';
-
-  /* ครั้งแรก: วางกล่องตรงที่มองเห็นบนจอ */
   function defaults() {
-    var r = sheet.getBoundingClientRect(), d = {};
+    var d = {};
     for (var k in DEF) d[k] = DEF[k];
-    var base = sheet === doc.body ? -win.scrollY : r.top;
-    d.top = Math.max(5, Math.round((win.innerHeight * 0.3 - base) / PX));
-    if (r.width > 100) d.width = Math.max(40, Math.min(180, Math.round(r.width / PX) - 20));
+    var wmm = Math.round(sheet.offsetWidth / PX), hmm = Math.round(sheet.offsetHeight / PX);
+    if (wmm > 60) d.width = Math.min(DEF.width, wmm - 10);
+    if (hmm > 60) d.top = Math.min(DEF.top, Math.max(5, hmm - DEF.height - 5));
     return d;
   }
   var cfg = load(KEY, null) || defaults();
   for (var k in DEF) if (typeof cfg[k] !== 'number' || !isFinite(cfg[k])) cfg[k] = DEF[k];
 
-  var pageText = doc.body.innerText || '';
-  var m = pageText.match(/(?:หมายเลขงาน|เลขที่งาน|เลขที่ใบงาน)[^\n#]{0,40}#\s*(\d{3,7})(?!\d)/) ||
-    pageText.match(/(?:หมายเลขงาน|เลขที่งาน|เลขที่ใบงาน)\s*[:：]?\s*(\d{3,7})(?!\d)/) ||
-    pageText.match(/#(\d{3,7})(?!\d)/);
-  var jobNo = m ? m[1] : '';
+  /* เลขที่งาน: จากเอกสาร หรือแถวที่เลือกในรายการงานของ JoyFix (เอกสารบางแบบไม่มีเลขงาน) */
+  function jobFrom(t) {
+    var m = String(t || '').match(/(?:หมายเลขงาน|เลขที่งาน|เลขที่ใบงาน)[^\n#]{0,40}#\s*(\d{3,7})(?!\d)/) ||
+      String(t || '').match(/(?:หมายเลขงาน|เลขที่งาน|เลขที่ใบงาน)\s*[:：]?\s*(\d{3,7})(?!\d)/);
+    return m ? m[1] : '';
+  }
+  var jobNo = jobFrom(sheet.innerText);
+  if (!jobNo) {
+    var row = document.querySelector('.x-grid-row-selected,.x-grid3-row-selected,.x-grid-item-selected,.datagrid-row-selected,tr.selected,tr.active');
+    var rm = row && (row.innerText || '').match(/^\s*(\d{3,7})(?!\d)/);
+    if (rm) jobNo = rm[1];
+  }
+  var tkey = jobNo || '_last';
   var texts = load(TEXTS, {});
 
   var css = doc.createElement('style');
   css.id = 'jfp-css';
   css.textContent =
     '#jfp-box{position:absolute;z-index:2147483000}' +
-    '#jfp-text{box-sizing:border-box;outline:2px dashed #0a7d3b;background:rgba(10,125,59,.04);resize:both;overflow:auto;' +
-      'min-width:20mm;min-height:8mm;white-space:pre-wrap;word-wrap:break-word;line-height:1.35;color:#000;padding:1mm;' +
-      'font-family:inherit;text-align:left;cursor:text}' +
+    '#jfp-text{box-sizing:border-box;outline:2px dashed #0a7d3b;background:rgba(10,125,59,.05);overflow:hidden;' +
+      'white-space:pre-wrap;word-wrap:break-word;line-height:1.35;color:#000;padding:1mm;font-family:inherit;text-align:left;cursor:text}' +
     '#jfp-text:empty:before{content:attr(data-ph);color:#999}' +
-    '#jfp-handle{position:absolute;left:-2px;right:-2px;top:-24px;height:22px;background:#0a7d3b;color:#fff;font:13px/22px system-ui,sans-serif;' +
-      'padding:0 8px;cursor:move;user-select:none;border-radius:4px 4px 0 0;white-space:nowrap;overflow:hidden}' +
+    '.jfp-h{position:absolute;background:#0a7d3b;color:#fff;font:14px/30px system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}' +
+    '#jfp-move{left:-2px;top:-32px;height:30px;padding:0 10px;border-radius:6px 6px 0 0;cursor:move;white-space:nowrap}' +
+    '#jfp-grip{right:-16px;bottom:-16px;width:30px;height:30px;border-radius:15px;text-align:center;cursor:nwse-resize}' +
     '#jfp-bar{position:fixed;z-index:2147483001;top:8px;right:8px;background:#fff;border:2px solid #0a7d3b;border-radius:8px;padding:6px 8px;' +
-      'font:14px system-ui,sans-serif;color:#222;box-shadow:0 2px 8px rgba(0,0,0,.25);display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:96vw}' +
-    '#jfp-bar button{font:14px system-ui,sans-serif;padding:4px 10px;cursor:pointer;border:1px solid #aaa;border-radius:5px;background:#f4f4f4;color:#222}' +
+      'font:15px system-ui,sans-serif;color:#222;box-shadow:0 2px 8px rgba(0,0,0,.25);display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:96vw}' +
+    '#jfp-bar button{font:15px system-ui,sans-serif;min-height:36px;padding:4px 12px;cursor:pointer;border:1px solid #aaa;border-radius:6px;background:#f4f4f4;color:#222}' +
     '#jfp-bar button.jfp-go{background:#0a7d3b;color:#fff;border-color:#0a7d3b;font-weight:bold}' +
     '@media print{.jfp-ui{display:none!important}' +
       '#jfp-box,#jfp-box *{visibility:visible!important}#jfp-box{display:block!important}' +
-      '#jfp-text{outline:none!important;background:transparent!important;overflow:visible!important;resize:none!important}' +
+      '#jfp-text{outline:none!important;background:transparent!important;overflow:visible!important}' +
       '#jfp-text:empty:before{content:none}}';
-  doc.head ? doc.head.appendChild(css) : doc.body.appendChild(css);
+  (doc.head || doc.body).appendChild(css);
 
-  var box = doc.createElement('div');
-  box.id = 'jfp-box';
-  var handle = doc.createElement('div');
-  handle.id = 'jfp-handle';
-  handle.className = 'jfp-ui';
-  handle.textContent = '✥ ลากตรงนี้เพื่อย้าย · ลากมุมขวาล่างเพื่อปรับขนาด';
-  var text = doc.createElement('div');
-  text.id = 'jfp-text';
+  function el(tag, id, cls, txt) {
+    var e = doc.createElement(tag);
+    if (id) e.id = id;
+    if (cls) e.className = cls;
+    if (txt) e.textContent = txt;
+    return e;
+  }
+  var box = el('div', 'jfp-box');
+  var mover = el('div', 'jfp-move', 'jfp-ui jfp-h', '✥ ลากย้าย');
+  var grip = el('div', 'jfp-grip', 'jfp-ui jfp-h', '⤡');
+  var text = el('div', 'jfp-text');
   text.setAttribute('data-ph', 'พิมพ์หรือวางรายละเอียดการซ่อมที่นี่');
-  try { text.contentEditable = 'plaintext-only'; } catch (e) { text.contentEditable = 'true'; }
+  try { text.contentEditable = 'plaintext-only'; } catch (e) { }
   if (text.contentEditable !== 'plaintext-only') text.contentEditable = 'true';
-  text.innerText = (jobNo && texts[jobNo] && texts[jobNo].t) || '';
-  box.appendChild(handle);
+  text.innerText = (texts[tkey] && texts[tkey].t) || '';
+  box.appendChild(mover);
   box.appendChild(text);
+  box.appendChild(grip);
   sheet.appendChild(box);
 
-  /* ตำแหน่งนับจากมุมซ้ายบนของใบงาน (ไม่ใช่ขอบกระดาษ) จึงตรงกับฟอร์มทุกครั้ง */
+  var bar = el('div', 'jfp-bar', 'jfp-ui');
+  var sizeLbl;
   function place() {
     box.style.left = cfg.left + 'mm';
     box.style.top = cfg.top + 'mm';
@@ -173,45 +187,37 @@ function joyfixPrint() {
     text.style.fontSize = cfg.size + 'pt';
     sizeLbl.textContent = cfg.size + 'pt';
   }
-
-  var bar = doc.createElement('div');
-  bar.id = 'jfp-bar';
-  bar.className = 'jfp-ui';
-  function btn(label, title, fn, cls) {
-    var b = doc.createElement('button');
+  function btn(label, fn, cls) {
+    var b = el('button', '', cls, label);
     b.type = 'button';
-    b.textContent = label;
-    b.title = title;
-    if (cls) b.className = cls;
     b.onclick = fn;
     bar.appendChild(b);
     return b;
   }
-  var title = doc.createElement('b');
-  title.textContent = '🖨️ พิมพ์ปิดงาน' + (jobNo ? ' #' + jobNo : '');
-  bar.appendChild(title);
-  btn('A−', 'ตัวอักษรเล็กลง', function () { cfg.size = Math.max(6, cfg.size - 1); place(); save(KEY, cfg); });
-  var sizeLbl = doc.createElement('span');
+  bar.appendChild(el('b', '', '', '🖨️ พิมพ์ปิดงาน' + (jobNo ? ' #' + jobNo : '')));
+  btn('A−', function () { cfg.size = Math.max(6, cfg.size - 1); place(); save(KEY, cfg); });
+  sizeLbl = el('span');
   bar.appendChild(sizeLbl);
-  btn('A+', 'ตัวอักษรใหญ่ขึ้น', function () { cfg.size = Math.min(28, cfg.size + 1); place(); save(KEY, cfg); });
-  btn('ล้างข้อความ', 'ลบข้อความในกล่อง', function () {
+  btn('A+', function () { cfg.size = Math.min(28, cfg.size + 1); place(); save(KEY, cfg); });
+  btn('ล้าง', function () {
     if (!text.innerText.trim() || confirm('ลบข้อความในกล่อง?')) { text.innerText = ''; keep(); text.focus(); }
   });
-  btn('↺ ตำแหน่งเริ่มต้น', 'ย้ายกล่องกลับตำแหน่งเริ่มต้น', function () {
+  btn('↺ ที่เดิม', function () {
     var s = cfg.size; cfg = defaults(); cfg.size = s; place(); save(KEY, cfg);
     box.scrollIntoView({ block: 'center' });
   });
-  btn('🖨️ พิมพ์', 'พิมพ์ใบปิดงานพร้อมรายละเอียด', function () {
+  btn('🖨️ พิมพ์', function () {
     if (!text.innerText.trim() && !confirm('ยังไม่ได้ใส่รายละเอียดการซ่อม พิมพ์เลยไหม?')) return;
+    keep();
     text.blur();
     win.focus();
     win.print();
   }, 'jfp-go');
-  btn('✕', 'ซ่อนแถบนี้ (กดบุ๊กมาร์กอีกครั้งเพื่อแสดง)', function () { bar.style.display = 'none'; });
+  btn('✕', function () { bar.style.display = 'none'; });
   doc.body.appendChild(bar);
   place();
 
-  /* วางจาก Word: เอาเฉพาะข้อความ ไม่เอาสี/ตาราง/ฟอนต์ */
+  /* วางจาก Word: เอาเฉพาะข้อความ */
   text.addEventListener('paste', function (e) {
     var t = e.clipboardData && e.clipboardData.getData('text/plain');
     if (t == null) return;
@@ -221,45 +227,36 @@ function joyfixPrint() {
   });
 
   function keep() {
-    if (!jobNo) return;
     texts = load(TEXTS, {});
     var t = text.innerText.replace(/\n+$/, '');
-    if (t) texts[jobNo] = { t: t, at: Date.now() }; else delete texts[jobNo];
+    if (t) texts[tkey] = { t: t, at: Date.now() }; else delete texts[tkey];
     var ks = Object.keys(texts).sort(function (a, b) { return texts[b].at - texts[a].at; });
     ks.slice(50).forEach(function (k) { delete texts[k]; });
     save(TEXTS, texts);
   }
   text.addEventListener('input', keep);
 
-  /* ลากย้าย */
-  handle.addEventListener('pointerdown', function (e) {
-    e.preventDefault();
-    var sx = e.clientX, sy = e.clientY, l = cfg.left, t = cfg.top;
-    function mv(ev) {
-      cfg.left = Math.round((l + (ev.clientX - sx) / PX) * 2) / 2;
-      cfg.top = Math.round((t + (ev.clientY - sy) / PX) * 2) / 2;
-      place();
-    }
-    function up() {
-      doc.removeEventListener('pointermove', mv);
-      doc.removeEventListener('pointerup', up);
-      save(KEY, cfg);
-    }
-    doc.addEventListener('pointermove', mv);
-    doc.addEventListener('pointerup', up);
-  });
-
-  /* ปรับขนาดด้วยมุมขวาล่าง (resize ของ CSS) แล้วจำไว้ */
-  function readSize() {
-    var w = Math.round(text.offsetWidth / PX * 2) / 2, h = Math.round(text.offsetHeight / PX * 2) / 2;
-    if (w && h && (w !== cfg.width || h !== cfg.height)) { cfg.width = w; cfg.height = h; save(KEY, cfg); }
+  /* ลากด้วยนิ้วหรือเมาส์: แถบเขียว = ย้าย, วงกลมมุมขวาล่าง = ขยาย/ย่อ */
+  function drag(handle, fn) {
+    handle.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      var sx = e.clientX, sy = e.clientY, start = { left: cfg.left, top: cfg.top, width: cfg.width, height: cfg.height };
+      try { handle.setPointerCapture(e.pointerId); } catch (x) { }
+      function half(v) { return Math.round(v * 2) / 2; }
+      function mv(ev) { fn(start, (ev.clientX - sx) / PX, (ev.clientY - sy) / PX, half); place(); }
+      function up() {
+        handle.removeEventListener('pointermove', mv);
+        handle.removeEventListener('pointerup', up);
+        handle.removeEventListener('pointercancel', up);
+        save(KEY, cfg);
+      }
+      handle.addEventListener('pointermove', mv);
+      handle.addEventListener('pointerup', up);
+      handle.addEventListener('pointercancel', up);
+    });
   }
-  text.addEventListener('pointerup', readSize);
-  text.addEventListener('mouseup', readSize);
-  if (win.ResizeObserver) {
-    var rt;
-    new win.ResizeObserver(function () { clearTimeout(rt); rt = setTimeout(readSize, 300); }).observe(text);
-  }
+  drag(mover, function (s, dx, dy, half) { cfg.left = half(s.left + dx); cfg.top = half(s.top + dy); });
+  drag(grip, function (s, dx, dy, half) { cfg.width = Math.max(20, half(s.width + dx)); cfg.height = Math.max(8, half(s.height + dy)); });
 
   box.scrollIntoView({ block: 'center' });
   text.focus();
