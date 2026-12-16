@@ -1354,7 +1354,9 @@ function lineWebhook_(e) {
   try { body = JSON.parse(e.postData.contents || '{}'); } catch (err) { body = {}; }
   const log = { at: now_(), events: (body.events || []).map(ev => ev.type + (ev.message ? ':' + ev.message.type : '') +
     (ev.source && ev.source.type !== 'user' ? ' (จาก' + (ev.source.type === 'group' ? 'กลุ่ม' : ev.source.type) + ' ระบบไม่ตอบ)' : '') +
-    (ev.deliveryContext && ev.deliveryContext.isRedelivery ? ' (ส่งซ้ำ)' : '')), errors: [] };
+    (ev.deliveryContext && ev.deliveryContext.isRedelivery ? ' (ส่งซ้ำ)' : '') +
+    (ev.mode === 'standby' ? ' (โหมด standby ตอบไม่ได้)' : '') +
+    (ev.type === 'message' && !ev.replyToken ? ' (ไม่มี replyToken)' : '')), errors: [] };
   LAST_REPLY_ = null;
   LAST_TEXT_ = '';
   (body.events || []).forEach(ev => {
@@ -1453,7 +1455,8 @@ function lineEvent_(ev) {
  * และรับข้อความสั้นที่มีคำสั่งอยู่ เช่น "🛠 แจ้งซ่อม", "แจ้งซ่อมครับ", "ติดตามงาน/สถานะ"
  */
 function isCommand_(text, keywords) {
-  const norm = s => String(s).toLowerCase().replace(/[^\u0E00-\u0E7Fa-z0-9]/g, '');
+  // "เเ" (สระเอ 2 ตัว) พิมพ์แทน "แ" บ่อย
+  const norm = s => String(s).toLowerCase().replace(/เเ/g, 'แ').replace(/[^\u0E00-\u0E7Fa-z0-9]/g, '');
   const t = norm(text);
   if (!t || t.length > 25) return false;
   return keywords.some(k => t.indexOf(norm(k)) !== -1);
