@@ -1352,7 +1352,9 @@ function qrScript_(url) {
 function lineWebhook_(e) {
   let body = {};
   try { body = JSON.parse(e.postData.contents || '{}'); } catch (err) { body = {}; }
-  const log = { at: now_(), events: (body.events || []).map(ev => ev.type + (ev.message ? ':' + ev.message.type : '')), errors: [] };
+  const log = { at: now_(), events: (body.events || []).map(ev => ev.type + (ev.message ? ':' + ev.message.type : '') +
+    (ev.source && ev.source.type !== 'user' ? ' (จาก' + (ev.source.type === 'group' ? 'กลุ่ม' : ev.source.type) + ' ระบบไม่ตอบ)' : '') +
+    (ev.deliveryContext && ev.deliveryContext.isRedelivery ? ' (ส่งซ้ำ)' : '')), errors: [] };
   LAST_REPLY_ = null;
   LAST_TEXT_ = '';
   (body.events || []).forEach(ev => {
@@ -1361,7 +1363,14 @@ function lineWebhook_(e) {
   log.reply = LAST_REPLY_;
   if (!LAST_REPLY_ && LAST_TEXT_) log.text = LAST_TEXT_;
   // เก็บไว้แสดงในหน้าผู้ดูแล (ใช้หาสาเหตุเวลาระบบไม่ตอบ) ไม่เก็บข้อความของลูกค้า
-  try { PropertiesService.getScriptProperties().setProperty('lastWebhook', JSON.stringify(log).slice(0, 2000)); } catch (e) {}
+  try {
+    const props = PropertiesService.getScriptProperties();
+    let hist = [];
+    try { hist = JSON.parse(props.getProperty('webhookHistory') || '[]'); } catch (e) { hist = []; }
+    hist.unshift(log);
+    props.setProperty('webhookHistory', JSON.stringify(hist.slice(0, 5)).slice(0, 8000));
+    props.setProperty('lastWebhook', JSON.stringify(log).slice(0, 2000));
+  } catch (e) {}
   return ContentService.createTextOutput('OK');
 }
 
@@ -1384,7 +1393,18 @@ function webhookStatus_() {
     '</b> (' + esc_((l.events || []).join(', ') || 'ไม่มีข้อความ') + ')<br>' +
     (r ? 'ตอบกลับ: ' + (r.code === 200 ? '✅ สำเร็จ' : '❌ ' + esc_(r.code + ' ' + (r.message || ''))) : 'ระบบไม่ได้ตอบ (ข้อความที่ไม่ใช่คำสั่ง ให้พนักงานตอบเอง)' +
       (l.text ? '<br>ข้อความที่ได้รับ: <b>“' + esc_(l.text) + '”</b> ถ้านี่คือข้อความจากปุ่มเมนู ให้แก้ปุ่มในริชเมนูเป็นข้อความ <b>แจ้งซ่อม</b> หรือ <b>ติดตามงาน</b>' : '')) +
-    ((l.errors || []).length ? '<br>❌ ผิดพลาด: ' + esc_(l.errors.join(' / ')) : '') + '</p>';
+    ((l.errors || []).length ? '<br>❌ ผิดพลาด: ' + esc_(l.errors.join(' / ')) : '') + '</p>' +
+    webhookHistory_();
+}
+
+function webhookHistory_() {
+  let hist = [];
+  try { hist = JSON.parse(PropertiesService.getScriptProperties().getProperty('webhookHistory') || '[]'); } catch (e) { hist = []; }
+  if (hist.length < 2) return '<p style="font-size:13px">เวลาตอนนี้: ' + esc_(now_()) + '</p>';
+  return '<details><summary>5 ครั้งล่าสุด (เวลาตอนนี้ ' + esc_(now_()) + ')</summary><ul style="font-size:13px">' +
+    hist.map(l => '<li>' + esc_(l.at) + ' · ' + esc_((l.events || []).join(', ') || 'ไม่มีข้อความ') + ' · ' +
+      (l.reply ? (l.reply.code === 200 ? '✅ ตอบแล้ว' : '❌ ' + esc_(l.reply.code)) : 'ไม่ได้ตอบ') +
+      (l.text ? ' · “' + esc_(l.text) + '”' : '') + '</li>').join('') + '</ul></details>';
 }
 
 function lineEvent_(ev) {
